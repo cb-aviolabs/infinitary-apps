@@ -111,18 +111,19 @@ public struct PhoneTaskTime: Equatable, Sendable {
     }
 
     /// A length of time in whole minutes, rounded down: `0m`, `under 1m`, `35m`, `3h 12m`, `2d 4h` (`timeWords`).
-    public static func length(_ ms: Double, locale: Locale = PhoneFormats.locale) -> String {
-        if ms <= 0 { return PhoneMessages.taskTimeMinutes(minutes: PhoneFormats.whole(0, locale: locale)) }
-        let minutes = Int((ms / 60_000).rounded(.down))
-        if minutes < 1 { return PhoneMessages.taskTimeUnderMinute() }
-        if minutes < 60 { return PhoneMessages.taskTimeMinutes(minutes: PhoneFormats.whole(minutes, locale: locale)) }
-        let hours = minutes / 60
-        if hours < 24 {
-            return PhoneMessages.taskTimeHoursMinutes(hours: PhoneFormats.whole(hours, locale: locale),
-                                                      minutes: PhoneFormats.whole(minutes % 60, locale: locale))
+    public static func length(_ ms: Double, locale: Locale = PhoneFormats.locale) -> String { length(ms, locale: locale, from: .phone) }
+
+    /// `length` worded from `source`'s string files, such as another language's.
+    static func length(_ ms: Double, locale: Locale, from source: PhoneWords.Source) -> String {
+        func say(_ name: String, _ fills: Int...) -> String {
+            PhoneWords.format(name, fills.map { PhoneFormats.whole($0, locale: locale) }, locale: locale, from: source)
         }
-        return PhoneMessages.taskTimeDaysHours(days: PhoneFormats.whole(hours / 24, locale: locale),
-                                               hours: PhoneFormats.whole(hours % 24, locale: locale))
+        if ms <= 0 { return say("taskTimeMinutes", 0) }
+        let minutes = Int((ms / 60_000).rounded(.down))
+        if minutes < 1 { return say("taskTimeUnderMinute") }
+        if minutes < 60 { return say("taskTimeMinutes", minutes) }
+        let hours = minutes / 60
+        return hours < 24 ? say("taskTimeHoursMinutes", hours, minutes % 60) : say("taskTimeDaysHours", hours / 24, hours % 24)
     }
 
     private static let day = 24.0 * 60 * 60 * 1000

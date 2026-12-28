@@ -8,13 +8,14 @@ import SwiftUI
 /// on it or focusing it does on the Mac; each lane is a button, so the keyboard reaches it too.
 struct PhoneTaskTimelineView: View {
     let time: PhoneTaskTime
+    /// How a total is worded, the phone's own words unless a test words it in another language.
+    var length: (Double) -> String = { PhoneTaskTime.length($0) }
     @State private var picked: PhoneTaskTime.Lane?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Large text leaves no room beside the track, so each lane's name and total sit on a line above its track.
     private var stacked: Bool { typeSize >= .xxxLarge }
     private var trackStart: CGFloat { stacked ? 4 : Self.label + PhoneTheme.space2 + 4 }
-    private var trackEnd: CGFloat { stacked ? 4 : Self.total + PhoneTheme.space2 + 4 }
 
     var body: some View {
         let whole = time.wholeWords
@@ -24,12 +25,15 @@ struct PhoneTaskTimelineView: View {
                 + Text(whole.after).foregroundStyle(PhoneTheme.secondary))
                 .font(PhoneFont.summary).fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("task-time-whole")
-            HStack {
-                Text(time.moment(time.from))
-                Spacer(minLength: PhoneTheme.space2)
-                Text(time.end()).accessibilityIdentifier("task-time-clock-end")
-            }.font(PhoneFont.micro).foregroundStyle(PhoneTheme.muted)
-                .padding(.leading, trackStart).padding(.trailing, trackEnd)
+            HStack(spacing: PhoneTheme.space2) {
+                HStack {
+                    Text(time.moment(time.from))
+                    Spacer(minLength: PhoneTheme.space2)
+                    Text(time.end()).accessibilityIdentifier("task-time-clock-end")
+                }.font(PhoneFont.micro).foregroundStyle(PhoneTheme.muted)
+                // The clock's ends sit over the track, so they stop where the totals' column starts.
+                if !stacked { totals(nil).frame(height: 0) }
+            }.padding(.leading, trackStart).padding(.trailing, 4)
                 .accessibilityHidden(true)
             VStack(spacing: 0) {
                 ForEach(time.lanes, id: \.lane) { lane in row(lane) }
@@ -44,7 +48,7 @@ struct PhoneTaskTimelineView: View {
         }.accessibilityElement(children: .contain).accessibilityIdentifier("task-timeline")
     }
 
-    /// The label column and the totals column, as the Mac's grid keeps them, narrowed to a phone's width.
+    /// The label column and the totals column's narrowest, as the Mac's grid keeps them, narrowed to a phone's width.
     private static let label: CGFloat = 116
     private static let total: CGFloat = 64
 
@@ -56,7 +60,8 @@ struct PhoneTaskTimelineView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: PhoneTheme.space2) {
                             name(lane).frame(maxWidth: .infinity, alignment: .leading)
-                            total(lane)
+                            // The name wraps; the total keeps its one line whole.
+                            total(lane).layoutPriority(1)
                         }
                         track(lane)
                     }.padding(.vertical, 6)
@@ -64,7 +69,7 @@ struct PhoneTaskTimelineView: View {
                     HStack(spacing: PhoneTheme.space2) {
                         name(lane).frame(width: Self.label, alignment: .leading)
                         track(lane)
-                        total(lane).frame(width: Self.total, alignment: .trailing)
+                        totals(lane)
                     }.padding(.vertical, 4)
                 }
             }.padding(.horizontal, 4).frame(minHeight: 44)
@@ -82,8 +87,18 @@ struct PhoneTaskTimelineView: View {
     }
 
     private func total(_ lane: PhoneTaskTime.LaneRead) -> some View {
-        Text(PhoneTaskTime.length(lane.totalMs)).font(PhoneFont.data).foregroundStyle(PhoneTheme.secondary).lineLimit(1)
+        Text(length(lane.totalMs)).font(PhoneFont.data).foregroundStyle(PhoneTheme.secondary).lineLimit(1)
             .accessibilityIdentifier("task-time-total")
+    }
+
+    /// `lane`'s total in the totals' column, which is as wide as the widest total and never narrower than `total`, so
+    /// every total stands whole, a long language's `23 godz. 59 min` too, and every row's track ends at one edge. Each
+    /// row lays out every total unseen to take that width; nil lays out only the unseen ones.
+    private func totals(_ lane: PhoneTaskTime.LaneRead?) -> some View {
+        ZStack(alignment: .trailing) {
+            ForEach(time.lanes, id: \.lane) { total($0).fixedSize().hidden() }
+            if let lane { total(lane).fixedSize() }
+        }.frame(minWidth: Self.total, alignment: .trailing)
     }
 
     /// The lane's stretches as bars on the shared track, each at its place in the whole.

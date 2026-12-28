@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,17 +36,20 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneTaskTime
 import kotlin.math.max
 
-/** The label column and the totals column, as the Mac's grid keeps them, narrowed to a phone's width. */
+/** The label column and the totals column's narrowest, as the Mac's grid keeps them, narrowed to a phone's width. */
 private val LABEL = 116.dp
 private val TOTAL = 64.dp
 
@@ -76,7 +80,8 @@ internal fun TimelineContent(time: PhoneTaskTime) {
         // Large text leaves no room beside the track, so each lane's name and total sit on a line above its track.
         val stacked = LocalDensity.current.fontScale > STACK_SCALE
         val trackStart = if (stacked) 4.dp else LABEL + PhoneTheme.space2 + 4.dp
-        val trackEnd = if (stacked) 4.dp else TOTAL + PhoneTheme.space2 + 4.dp
+        val column = totalsColumn(time)
+        val trackEnd = if (stacked) 4.dp else column + PhoneTheme.space2 + 4.dp
         Row(Modifier.fillMaxWidth().padding(start = trackStart, end = trackEnd).clearAndSetSemantics {}) {
             Text(time.moment(time.from), style = PhoneFonts.mono, color = palette.muted, modifier = Modifier.weight(1f))
             Text(time.end(), style = PhoneFonts.mono, color = palette.muted)
@@ -94,7 +99,7 @@ internal fun TimelineContent(time: PhoneTaskTime) {
                 }
                 val total = @Composable { modifier: Modifier ->
                     Text(PhoneTaskTime.length(lane.totalMs), style = PhoneFonts.mono, color = palette.secondary, maxLines = 1,
-                        textAlign = TextAlign.End, modifier = modifier.clearAndSetSemantics {})
+                        textAlign = TextAlign.End, modifier = modifier.clearAndSetSemantics { testTag = "task-time-total" })
                 }
                 if (stacked) {
                     Column(row.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -108,7 +113,7 @@ internal fun TimelineContent(time: PhoneTaskTime) {
                     Row(row.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space2)) {
                         name(Modifier.width(LABEL))
                         Track(time, lane, Modifier.weight(1f))
-                        total(Modifier.width(TOTAL))
+                        total(Modifier.width(column))
                     }
                 }
             }
@@ -119,6 +124,18 @@ internal fun TimelineContent(time: PhoneTaskTime) {
         }
         Text(PhoneMessages.taskTimeOverlap(), style = PhoneFonts.caption, color = palette.muted)
     }
+}
+
+/**
+ * The totals' column: as wide as the widest total and never narrower than [TOTAL], so every total stands whole, a long
+ * language's `23 godz. 59 min` too, and every row's track ends at one edge.
+ */
+@Composable
+private fun totalsColumn(time: PhoneTaskTime): Dp {
+    val measurer = rememberTextMeasurer()
+    val style = LocalTextStyle.current.merge(PhoneFonts.mono)
+    val widest = time.lanes.maxOf { measurer.measure(PhoneTaskTime.length(it.totalMs), style, maxLines = 1, softWrap = false).size.width }
+    return maxOf(TOTAL, with(LocalDensity.current) { widest.toDp() })
 }
 
 /** The lane's stretches as bars on the shared track, each at its place in the whole, from the reading side's start. */

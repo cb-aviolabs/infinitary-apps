@@ -9,6 +9,8 @@ The sharing ask, when it shows, spans both above them.
 
 **The column.**
 A search field heads the column, then `--space-3` of room, then the tabs, stacked top to bottom in the registry's order with 2 px between them, and `--space-4` more before Projects and before Integrations, so space alone parts them into the window, the work and what it connects to, with no label or line; the whole column sticks to the top of the page while the section scrolls under the top bar.
+When the rows need more height than the window leaves, they compact without changing text size.
+If they still do not fit, the column scrolls separately from the open section.
 The field's top lines up with the section's first label or box.
 The section never repeats its tab's name: General, Appearance, Panels and Keyboard open on their first row, and a section keeps a heading only where it holds something the tab does not say, such as an info mark or a second section.
 There is no heading over the column and no line beside it: the chosen tab's fill and the room between them part the two.
@@ -19,7 +21,7 @@ It is a door, not a filter: it never narrows the tabs.
 Typing in it opens command search on Settings' rows alone with the words typed so far (`CommandSearch.prompt.md`), and a click, Enter or ↓ opens it empty; the field itself stays empty.
 
 **A tab.**
-One row, 32 px tall, the column's full width, `--space-2` by `--space-3` of padding, `--radius-s`, its label at `--text-base` / 500, left-aligned on one line and cut with an ellipsis if a long label ever needs it.
+One row, 32 px tall when there is room and at least 24 px or one line tall, the column's full width, `--space-3` of inline padding, `--radius-s`, its label at `--text-base` / 500, left-aligned on one line and cut with an ellipsis if a long label ever needs it.
 At rest the label is `--fg-3` with no fill; under the pointer it lifts to `--fg-2` on `--bg-1`.
 On the see-through window the label rests at `--fg-2`, hover fills `--bg-1` at 35% and the chosen tab `--bg-1` at 55% (below).
 The chosen tab is `--fg-1` on `--bg-2` with a 2 px `--accent` bar on its left edge, inset 6 px top and bottom - the page's one accent at rest.
@@ -32,7 +34,7 @@ A row the window does not draw is named instead by one line at the section's top
 **Keys.**
 The search field is a Tab stop of its own, just before the tabs; reaching it opens nothing.
 The tabs are one Tab stop on the chosen tab, and one of the parts F6 moves between. ↑ and ↓ move to the previous and next tab and show it, wrapping around; ← and → do the same, so the keys from the old row still work; Home and End go to the first and last.
-The keyboard draws the focus ring around the whole tab row, over its fill.
+The keyboard draws the inset focus ring on the whole tab row, so the scroll edge does not cut it.
 
 **On the see-through window.**
 The Mac's see-through window (`html[data-window-material="translucent"]`, the app's `docs/translucent-window.md`) shows the desktop behind Settings, so Settings is retuned there and only there.

@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "settings-tabs-at-larger-size",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Settings tabs stay within reach at 150% Size",
+      "body": "You can open any Settings tab in the smallest window without scrolling through the open section first.",
+      "picture": {
+        "dark": "settings-tabs-at-larger-size-dark.webp",
+        "light": "settings-tabs-at-larger-size-light.webp",
+        "alt": "The Settings tabs from General to Integrations beside the top of General at 150% Size; the tab column scrolls for the rest."
+      },
+      "noDocsSite": "The Settings page already shows where to find the tabs and how to change Size; neither step changes.",
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

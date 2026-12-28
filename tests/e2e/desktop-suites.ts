@@ -318,6 +318,7 @@ export const DESKTOP_SUITES = [
   "settings-hooks.spec.ts",
   "settings-project-move.spec.ts",
   "settings-search-keys.spec.ts",
+  "settings-tab-reach.spec.ts",
   "several-first-mates.spec.ts",
   "shared-own-list.spec.ts",
   "short-story-card.spec.ts",

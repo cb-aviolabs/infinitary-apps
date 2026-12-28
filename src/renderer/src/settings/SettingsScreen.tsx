@@ -1,7 +1,8 @@
 import type { ThisMac } from "@shared/devices";
 import * as m from "@shared/i18n/messages.generated";
 import type { CommandId } from "@shared/keyboard";
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { TOP_BAR_HEIGHT } from "@shared/macWindowButtons";
+import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useCommandKeys } from "../app/keyHints";
 import { useShellStore } from "../app/store";
 import { useRestLabel } from "../design";
@@ -41,6 +42,10 @@ const TAB_COLUMN_PX = 168;
 const TAB_GAP_PX = 32;
 /** The column's side gutters, each. */
 const GUTTER_PX = 20;
+const COLUMN_TOP_PAD_PX = 8;
+const COLUMN_START_PX = TOP_BAR_HEIGHT + SETTINGS_TOP_PAD_PX + COLUMN_TOP_PAD_PX;
+const TABS_TOP = TOP_BAR_HEIGHT + SETTINGS_TOP_PAD_PX;
+const SECTION_END_SPACE_PX = 48;
 
 /**
  * The page's column: the tab column, the room after it and the widest
@@ -56,7 +61,7 @@ export function settingsColumnStyle() {
     // Include the side gutters in the width cap, even when a section's
     // intrinsic size keeps this flex item from shrinking further.
     boxSizing: "border-box" as const,
-    padding: `8px ${GUTTER_PX}px 48px`,
+    padding: `${COLUMN_TOP_PAD_PX}px ${GUTTER_PX}px 0`,
   };
 }
 
@@ -119,6 +124,23 @@ export function SettingsScreen() {
   const tabDomId = (id: string) => `${ids}-tab-${id}`;
   const panelDomId = `${ids}-panel`;
   const tabList = useRef<HTMLDivElement>(null);
+  const column = useRef<HTMLDivElement>(null);
+  const row = useRef<HTMLDivElement>(null);
+  // Where the tabs start inside the column: the sharing ask, when it shows,
+  // sits above them and takes room from the window the column may fill.
+  const [rowTop, setRowTop] = useState(COLUMN_TOP_PAD_PX);
+  useLayoutEffect(() => {
+    const above = column.current;
+    if (!above) return;
+    const measure = () => {
+      const top = row.current?.getBoundingClientRect().top;
+      if (top !== undefined) setRowTop(Math.round(top - above.getBoundingClientRect().top));
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(above);
+    return () => watch.disconnect();
+  }, []);
   const panel = useRef<HTMLDivElement>(null);
   // A row a card, show-settings or a panel named, landed on once drawn.
   const missing = useSettingsLanding(tab?.id, panel);
@@ -146,7 +168,7 @@ export function SettingsScreen() {
         // The scroll region starts where the top bar ends (52px), so a row
         // never slides under the title; the column still begins at 64.
         position: "absolute",
-        top: 52,
+        top: TOP_BAR_HEIGHT,
         right: 0,
         bottom: 0,
         left: 0,
@@ -163,12 +185,16 @@ export function SettingsScreen() {
         scrollbarGutter: "stable",
       }}
     >
-      <div data-settings-column style={settingsColumnStyle()}>
+      <div ref={column} data-settings-column style={settingsColumnStyle()}>
         <SharingAsk />
-        <div style={{ display: "flex", alignItems: "flex-start", gap: TAB_GAP_PX }}>
+        <div ref={row} style={{ display: "flex", alignItems: "flex-start", gap: TAB_GAP_PX }}>
           <div
             data-settings-nav=""
-            style={{ flex: `0 0 ${TAB_COLUMN_PX}px`, width: TAB_COLUMN_PX }}
+            style={{
+              flex: `0 0 ${TAB_COLUMN_PX}px`,
+              width: TAB_COLUMN_PX,
+              maxBlockSize: `calc(100dvh - ${TABS_TOP + rowTop}px - var(--space-2))`,
+            }}
           >
             <SettingsFindField />
             <div
@@ -206,7 +232,13 @@ export function SettingsScreen() {
               // One of the window's parts F6 moves between (app/regions.ts).
               data-window-region="settings-section"
               data-in-place-reveal={changed.current ? "fade" : undefined}
-              style={{ flex: "1 1 0", minWidth: 0, maxWidth: sectionMaxWidth(tab.width) }}
+              style={{
+                flex: "1 1 0",
+                minWidth: 0,
+                maxWidth: sectionMaxWidth(tab.width),
+                // Keep the sticky tabs beside the section through its bottom gap, too.
+                marginBlockEnd: SECTION_END_SPACE_PX,
+              }}
             >
               {missing && (
                 <p role="status" data-setting-missing={missing.item}>
@@ -321,15 +353,20 @@ export function tabStep(key: string, at: number, count: number): number | null {
 
 /**
  * A Tier-2 section: its template mounted in the frame vehicle, filling the
- * section's height beside the tab column (top bar 64 + column pad 8 +
- * bottom pad 48 = 120), with the plugin's declared reads as its whole
+ * section's height beside the tab column, with the plugin's declared reads as its whole
  * data surface and no actions - a settings frame is display-only.
  */
 function FrameSection({ section }: { section: SettingsSectionContribution }) {
   const theme = useShellStore((s) => s.theme);
   if (!section.frame) return null;
   return (
-    <div data-settings-frame={section.id} style={{ height: "calc(100vh - 120px)", minHeight: 480 }}>
+    <div
+      data-settings-frame={section.id}
+      style={{
+        height: `calc(100vh - ${COLUMN_START_PX + SECTION_END_SPACE_PX}px)`,
+        minHeight: 480,
+      }}
+    >
       <FrameMount
         title={section.label}
         template={section.frame}

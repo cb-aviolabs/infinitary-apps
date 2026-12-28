@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "gitlab-train-add-is-a-merge-write",
+      "reason": "The API write guard now refuses a GitLab merge-train add as it already refuses a direct merge; no part of the app sends one yet, so nothing a person sees changes."
+    }
+  ]
+}

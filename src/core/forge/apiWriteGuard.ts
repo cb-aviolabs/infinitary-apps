@@ -48,7 +48,9 @@ const WRITE_GRAMMAR: Record<ApiDialect, WriteGrammar> = {
     },
   },
   gitlab: {
-    merges: (rest) => /^merge_requests\/\d+\/merge(?:\/|$)/.test(rest),
+    // Adding a merge request to a merge train merges it, once the train's checks pass.
+    merges: (rest) =>
+      /^(?:merge_requests\/\d+\/merge|merge_trains\/merge_requests\/\d+)(?:\/|$)/.test(rest),
     branchOf: async ({ rest, data, query, readDefault }) => {
       if (/^repository\/branches\//.test(rest)) return rest.slice("repository/branches/".length);
       if (/^repository\/(?:commits|files(?:\/|$))/.test(rest)) {

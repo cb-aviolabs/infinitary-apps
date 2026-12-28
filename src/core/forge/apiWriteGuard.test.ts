@@ -36,3 +36,32 @@ describe("guardApiWrite working branch", () => {
     ).rejects.toBeInstanceOf(ForgeError);
   });
 });
+
+// GitLab merges a request that joins its merge train once the train's pipeline passes, so
+// that write needs the merge card like a direct merge does.
+describe("guardApiWrite GitLab merges", () => {
+  const gitlab = (method: ApiRoute["method"], rest: string): ApiRoute => ({
+    method,
+    write: true,
+    path: `/projects/42/${rest}`,
+    rest,
+    rerun: false,
+    own: true,
+  });
+  const readDefault = () => Promise.resolve("main");
+
+  it.each<[ApiRoute["method"], string]>([
+    ["PUT", "merge_requests/55/merge"],
+    ["POST", "merge_trains/merge_requests/55"],
+  ])("refuses %s %s", async (method, rest) => {
+    await expect(
+      guardApiWrite("gitlab", gitlab(method, rest), undefined, readDefault),
+    ).rejects.toMatchObject({ failure: "refused", message: MERGE_WRITE_REFUSAL });
+  });
+
+  it("still allows reading a merge request's train and a comment on it", async () => {
+    await expect(
+      guardApiWrite("gitlab", gitlab("POST", "merge_requests/55/notes"), undefined, readDefault),
+    ).resolves.toBeUndefined();
+  });
+});

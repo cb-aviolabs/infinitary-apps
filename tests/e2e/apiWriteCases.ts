@@ -38,6 +38,7 @@ export function mergeWriteCases(kind: "github" | "gitlab", project: string): Git
     add("PATCH", "", { default_branch: "topic" });
   } else {
     add("PUT", "/merge_requests/55/merge", { sha });
+    add("POST", "/merge_trains/merge_requests/55", { sha, auto_merge: false });
     add("DELETE", "/repository/branches/main");
     add("POST", "/repository/commits", {
       branch: "main",

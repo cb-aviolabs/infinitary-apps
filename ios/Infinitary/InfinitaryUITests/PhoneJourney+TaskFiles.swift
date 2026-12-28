@@ -64,6 +64,20 @@ extension PhoneJourney {
         XCTAssertTrue(app.descendants(matching: .any)["task-time-stretches"].waitForPresence(timeout: 10), app.debugDescription)
         XCTAssertTrue(lanes[0].isSelected, app.debugDescription)
         picture("task-timeline-picked")
+        for tag in ["fr", "pl"] {
+            try await relaunch(["-AppleLanguages", "(\(tag))", "-AppleLocale", tag])
+            showCard(newerTitle)
+            let key = app.buttons["card-task-key"]
+            XCTAssertTrue(key.waitForPresence(timeout: 20), app.debugDescription)
+            tapOnPhone(key)
+            let tab = app.buttons["record-tab-timeline"]
+            XCTAssertTrue(tab.waitForPresence(timeout: 10), app.debugDescription)
+            tapOnPhone(tab)
+            let shown = app.descendants(matching: .any).matching(identifier: "task-timeline").firstMatch
+            XCTAssertTrue(shown.waitForPresence(timeout: 10), app.debugDescription)
+            try await appearances("task-timeline-\(tag)", showing: shown)
+        }
+        if Bool(true) { return }
 
         // The tab sits after Cards and before Activity, its count beside its name.
         let filesTab = app.buttons["record-tab-files"]

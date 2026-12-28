@@ -1970,7 +1970,8 @@ A sign-in or a spent allowance on that read keeps its own kind, so the caller wa
 A 409 on the request that names no moved version says a merge of that pull request is already running, and is read the same way.
 A GitHub that does not know the call gets the direct merge instead (`putInDirect`): a 404 on the request, or a 400 that names the API version, either of which comes back before anything is sent on.
 A GitHub Enterprise Server without the asynchronous merge is such a GitHub; that fallback is held by scripted answers alone, since no such server was at hand to try it on.
-GitLab and a plain Git host merge as before; a GitLab merge train is not used.
+A plain Git host merges as before.
+A GitLab project with merge trains on (`merge_trains_enabled`) takes the merge request onto its train instead: `POST merge_trains/merge_requests/:iid` with the checked head, `squash` and `auto_merge: false`, and only a 201 answers `queued`. GitLab applies only a true `squash` on that call, so a request that still squashes is not added under a merge way that does not. A 409 is a refusal, any other answer reads back the car (`GET`, 404 once dropped) and a car that is idle, fresh, stale or merging counts as held; otherwise the outcome is not known. A GitLab without trains merges directly.
 Bitbucket Cloud's merge queue takes the ordinary merge request itself, with its strategy and words: Bitbucket answers 202 and the pull request reads `queued` ("Bitbucket pull requests"), which is the same typed answer, read again by the pull request's `queued` flag.
 A merge of a Bitbucket pull request the queue took and no flag shows yet, such as a pending task with no place in the queue, is an outcome not known, never queued, and is not sent again.
 Bitbucket's queue is offered only on paid plans, so the stand-in journey holds it, not a live run.

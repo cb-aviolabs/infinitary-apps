@@ -731,7 +731,8 @@ export interface Forge {
      * On a host whose merge names no version (`mergeNamesNoVersion`), runs
      * once as the merge request leaves, after every read before it; a throw
      * stops the request with nothing sent. Other hosts never run it, so
-     * their caller runs its check before the call.
+     * their caller runs its check before the call. A GitLab project with
+     * merge trains runs it before the train add, which is also a merge.
      */
     beforeSend?: () => void,
   ): Promise<MergeAnswer | undefined>;

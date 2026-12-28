@@ -19,12 +19,22 @@ import { join } from "node:path";
  * one project's merge requests and pipelines the way GitLab answers them
  * (docs/e2e-contracts.md, "Keep fixtures truthful"):
  * - a merge request opens only for a branch the test's repository has
- *   (`headOf`), once per branch, with the title and description it was
- *   opened with; its head is that branch's own commit now;
+ *   (`headOf`), once per branch, with the title, description and squash
+ *   choice it was opened with; its head is that branch's own commit now;
  * - a merge is GitLab's: refused 409 when `sha` is not the head, 422 when
  *   the head conflicts with newer work (`conflicts`), 405 when the merge
  *   request is not open; an accepted one records the squash it was asked
  *   for and the merge request reads merged;
+ * - with merge trains on (`setMergeTrains`) and enforced, that merge is 405;
+ *   a merge request instead joins the train
+ *   (`POST /merge_trains/merge_requests/<iid>`, 201) and holds an `idle` car
+ *   until the spec lets GitLab merge it (`trainMerges`, the car then reads
+ *   `merged`) or drop it (`trainDrops`, the car then answers 404). The add
+ *   applies only a true `squash` to the merge request, as GitLab's service
+ *   does, and the train merges as the merge request and the project's squash
+ *   setting then say. GitLab's
+ *   docs name no refusal status for the add: a moved `sha` is 409 as for the
+ *   merge, and a request already on the train or not open is 400;
  * - pipelines run for the merge request's current head unless one names an
  *   earlier head: a branch pipeline on the branch, a merge request pipeline
  *   on `refs/merge-requests/<iid>/head`, and a merged-results pipeline on
@@ -107,6 +117,15 @@ export type GitLabStubPipeline = {
   iid?: number;
 };
 
+/** One merge request GitLab added to its train, as the app asked for it. */
+export type GitLabStubTrainAdd = {
+  iid: number;
+  /** The head the app required the merge request to still be at. */
+  sha: string;
+  squash: boolean;
+  autoMerge: boolean;
+};
+
 /** One merge GitLab accepted, as the app asked for it. */
 export type GitLabStubMerge = {
   iid: number;
@@ -152,6 +171,8 @@ type StubMergeRequest = {
   /** The commit its merge wrote on the default branch, where the test's repository made one. */
   mergedCommit?: string;
   squashed?: boolean;
+  /** Its own squash choice; unset follows the project's default. */
+  squash?: boolean;
   draft?: boolean;
   /** Its approval rules, as GitLab lists them for the merge request. */
   approvalRules?: unknown[];
@@ -237,6 +258,13 @@ export async function startGitLabStub(host: string) {
   const deletedBranches: string[] = [];
   /** The project's squash setting, as its settings page saves it. */
   let squashOption: "never" | "always" | "default_on" | "default_off" = "default_off";
+  /** The project's "Enable merge trains", enforced for all users. */
+  let mergeTrains = false;
+  /** Answers GitLab never gives: the connection drops after the request arrives and nothing is applied. */
+  const lost = { trainAdd: false };
+  /** Each merge request's train car, by its number; GitLab keeps a merged one. */
+  const trainCars = new Map<number, { status: "idle" | "merged"; add: GitLabStubTrainAdd }>();
+  const trainAdds: GitLabStubTrainAdd[] = [];
   /** The project's pushed branches, where it runs a pipeline on each one. */
   let pushedBranches: (() => string[]) | null = null;
   let pipelines: GitLabStubPipeline[] = [{ status: "success" }];
@@ -289,6 +317,11 @@ export async function startGitLabStub(host: string) {
   const headOfRequest = (request: StubMergeRequest): string | undefined =>
     request.mergedHead ?? branchHead(request.branch);
 
+  const ownSquash = (request: StubMergeRequest) =>
+    request.squash ?? (squashOption === "always" || squashOption === "default_on");
+  const squashesOnMerge = (request: StubMergeRequest) =>
+    squashOption === "always" || (squashOption !== "never" && ownSquash(request));
+
   const requestJson = (request: StubMergeRequest) => {
     const head = headOfRequest(request);
     const conflict = request.state === "opened" && head !== undefined && conflicted(head);
@@ -327,6 +360,8 @@ export async function startGitLabStub(host: string) {
           ? gitlabMergedResultSha(request.mergedHead)
           : null,
       squash_commit_sha: request.squashed ? (request.mergedCommit ?? null) : null,
+      squash: ownSquash(request),
+      squash_on_merge: squashesOnMerge(request),
     };
   };
 
@@ -587,6 +622,7 @@ export async function startGitLabStub(host: string) {
           ...project,
           enforce_auth_checks_on_uploads: mediaProtected,
           squash_option: squashOption,
+          merge_trains_enabled: mergeTrains,
         });
         return;
       }
@@ -641,6 +677,7 @@ export async function startGitLabStub(host: string) {
           description: runQuickActions(String(body.description ?? ""), quickActions),
           state: "opened",
           ...(title.startsWith("Draft: ") ? { draft: true } : {}),
+          ...(typeof body.squash === "boolean" ? { squash: body.squash } : {}),
           ...(projectApprovalRules.length
             ? { approvalRules: projectApprovalRules, needsApproval: true }
             : {}),
@@ -742,6 +779,7 @@ export async function startGitLabStub(host: string) {
         }
         if (typeof body.description === "string")
           request.description = runQuickActions(body.description, quickActions);
+        if (typeof body.squash === "boolean") request.squash = body.squash;
         send(200, requestJson(request));
         return;
       }
@@ -756,7 +794,7 @@ export async function startGitLabStub(host: string) {
       }
       if (request && method === "PUT" && numbered?.[2] === "/merge") {
         onMergeRequest();
-        if (request.state !== "opened") {
+        if (mergeTrains || request.state !== "opened") {
           send(405, { message: "405 Method Not Allowed" });
           return;
         }
@@ -792,6 +830,60 @@ export async function startGitLabStub(host: string) {
         if (written) Object.assign(request, { mergedCommit: written, squashed: squash });
         send(200, requestJson(request));
         return;
+      }
+      const trainCar = /^\/merge_trains\/merge_requests\/(\d+)$/.exec(rest);
+      if (trainCar) {
+        const iid = Number(trainCar[1]);
+        const onTrain = mergeRequests.get(iid);
+        const carJson = (status: string, head: string) => ({
+          id: 600 + iid,
+          merge_request: {
+            id: 1000 + iid,
+            iid,
+            project_id: project.id,
+            title: onTrain?.title,
+            state: onTrain?.state,
+          },
+          user: { id: 1, username: GITLAB_STUB_LOGIN },
+          pipeline: { id: 900 + iid, project_id: project.id, sha: head, status: "running" },
+          target_branch: "main",
+          status,
+          merged_at: null,
+          duration: null,
+        });
+        if (method === "GET") {
+          const car = trainCars.get(iid);
+          if (car) send(200, carJson(car.status, car.add.sha));
+          else send(404, { message: "404 Not found" });
+          return;
+        }
+        if (method === "POST") {
+          onMergeRequest();
+          if (lost.trainAdd) {
+            req.socket.destroy();
+            return;
+          }
+          const head = onTrain ? headOfRequest(onTrain) : undefined;
+          if (!mergeTrains) send(400, { message: "400 Bad request" });
+          else if (!onTrain) send(404, { message: "404 Not found" });
+          else if (onTrain.state !== "opened" || trainCars.get(iid)?.status === "idle")
+            send(400, { message: "400 Bad request" });
+          else if (!head || body.sha !== head)
+            send(409, { message: "SHA does not match HEAD of source branch" });
+          else {
+            const add = {
+              iid,
+              sha: head,
+              squash: body.squash === true,
+              autoMerge: body.auto_merge === true,
+            };
+            if (add.squash) onTrain.squash = true;
+            trainAdds.push(add);
+            trainCars.set(iid, { status: "idle", add });
+            send(201, [carJson("idle", head)]);
+          }
+          return;
+        }
       }
       if (method === "GET" && rest === "/pipelines") {
         const sha = url.searchParams.get("sha");
@@ -883,6 +975,30 @@ export async function startGitLabStub(host: string) {
     requests: () => [...requests],
     /** Every merge GitLab accepted, in order; a refused one is only a request. */
     merges: () => [...merges],
+    /** Every merge request GitLab added to its train, in order. */
+    trainAdds: () => [...trainAdds],
+    /** Turn the project's merge trains on, enforced for all users, or off. */
+    setMergeTrains: (on: boolean) => {
+      mergeTrains = on;
+    },
+    /** Drop the answer of every later train add: the request arrives, nothing is applied. */
+    loseAnswers: (which: Partial<typeof lost>) => Object.assign(lost, which),
+    /** GitLab's train merges merge request N, at the version it was added at. */
+    trainMerges: (iid: number) => {
+      const car = trainCars.get(iid);
+      const request = mergeRequests.get(iid);
+      if (!car || !request) throw new Error(`!${iid} is not on GitLab's merge train`);
+      car.status = "merged";
+      request.state = "merged";
+      request.mergedHead = car.add.sha;
+      const squash = squashesOnMerge(request);
+      const written = onMerged({ ...car.add, squash, message: request.title });
+      if (written) Object.assign(request, { mergedCommit: written, squashed: squash });
+    },
+    /** GitLab's train drops merge request N without merging it; it stays open. */
+    trainDrops: (iid: number) => {
+      if (!trainCars.delete(iid)) throw new Error(`!${iid} is not on GitLab's merge train`);
+    },
     /** Every project upload GitLab kept, in order, byte for byte. */
     uploads: () => uploads.map((upload) => ({ ...upload, bytes: Buffer.from(upload.bytes) })),
     /** Every quick action line GitLab ran from a description, in order. */

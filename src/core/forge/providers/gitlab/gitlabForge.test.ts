@@ -1099,3 +1099,146 @@ describe("a pushed branch's page", () => {
     );
   });
 });
+
+// Intent: a GitLab project that merges through a merge train is supported
+// (upstream issue: merge trains on GitLab). With trains on, the checked version is
+// added to the train instead of merged; only GitLab's 201 says it was added, any
+// other answer is read back, and nothing is sent twice. The answers are the ones
+// GitLab's merge trains API documents.
+describe("a merge on a GitLab project with merge trains", () => {
+  const head = "a".repeat(40);
+  const change = {
+    number: 4,
+    url: null,
+    branch: "fm/task-1",
+    headSha: head,
+    title: "fix: the meter",
+    body: "Why",
+  };
+  const car = (status: string) => ({ id: 31, status });
+  const train = `/api/v4${PROJECT}/merge_trains/merge_requests/4`;
+
+  async function onTrain(host: {
+    trains?: boolean;
+    add?: () => Response;
+    car?: () => Response;
+    request?: Record<string, unknown>;
+  }) {
+    const sent: { method: string; path: string; body: unknown }[] = [];
+    const settings = { trains: host.trains ?? true };
+    const at = forgeAnswering((method, path, init) => {
+      if (method !== "GET") sent.push({ method, path, body: JSON.parse(String(init?.body)) });
+      if (path.endsWith("/merge_trains/merge_requests/4")) {
+        if (method === "POST")
+          return (host.add ?? (() => Response.json([car("idle")], { status: 201 })))();
+        return (host.car ?? (() => new Response(null, { status: 404 })))();
+      }
+      if (path.endsWith("/merge_requests/4/merge"))
+        return Response.json(request({ state: "merged", merge_commit_sha: "b".repeat(40) }));
+      if (path.endsWith("/merge_requests/4")) return Response.json(request(host.request));
+      return Response.json(settings.trains ? { merge_trains_enabled: true } : {});
+    });
+    await at.forge.mergeWays();
+    return { ...at, sent, settings };
+  }
+
+  const lost = () => {
+    throw new TypeError("socket hang up");
+  };
+
+  it("adds the checked version to the train, and merges directly once the project has none", async () => {
+    const { forge, sent, settings } = await onTrain({
+      add: () => Response.json([car("idle")], { status: 201 }),
+    });
+    expect(await forge.putIn(change, head, "squash")).toEqual({ queued: true });
+    expect(sent).toEqual([
+      { method: "POST", path: train, body: { sha: head, squash: true, auto_merge: false } },
+    ]);
+    settings.trains = false;
+    await forge.mergeWays();
+    expect(await forge.putIn(change, head, "squash")).toEqual({
+      sha: "b".repeat(40),
+      mergedHead: head,
+    });
+    expect(sent.map((call) => call.method)).toEqual(["POST", "PUT"]);
+  });
+
+  it.each([
+    ["only scheduled it", () => new Response(null, { status: 202 })],
+    ["never answered", lost],
+    ["failed after the request", () => new Response(null, { status: 502 })],
+  ])("calls an add unknown, never refused, when GitLab %s and holds nothing", async (_, add) => {
+    const { forge, sent } = await onTrain({ add });
+    const answer = await forge.putIn(change, head, "squash");
+    expect(answer).toEqual({ unconfirmed: { message: expect.stringContaining("train") } });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("reads back an unanswered add, and takes the car GitLab holds as added", async () => {
+    const { forge, sent } = await onTrain({ add: lost, car: () => Response.json(car("fresh")) });
+    expect(await forge.putIn(change, head, "squash")).toEqual({ queued: true });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("takes a confirmed add as added whatever body came with it", async () => {
+    const { forge, sent } = await onTrain({ add: () => new Response("<html>", { status: 201 }) });
+    expect(await forge.putIn(change, head, "squash")).toEqual({ queued: true });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("keeps GitLab's refusal of a moved version, and an add the train already holds", async () => {
+    const moved = await onTrain({ add: () => new Response(null, { status: 409 }) });
+    await expect(moved.forge.putIn(change, head, "squash")).rejects.toMatchObject({
+      outcome: "failed",
+    });
+    const held = await onTrain({
+      add: () => new Response(null, { status: 400 }),
+      car: () => Response.json(car("idle")),
+    });
+    expect(await held.forge.putIn(change, head, "squash")).toEqual({ queued: true });
+  });
+
+  // GitLab's add applies only a true `squash`, so a request set to squash keeps squashing.
+  it("sends nothing for a version that keeps its commits when the request squashes", async () => {
+    const { forge, sent } = await onTrain({ request: { squash: true, squash_on_merge: true } });
+    await expect(forge.putIn(change, head, "merge")).rejects.toMatchObject({
+      failure: "refused",
+      beforeSend: true,
+    });
+    expect(sent).toEqual([]);
+  });
+
+  it("adds a request already set to keep its commits, as it is", async () => {
+    const { forge, sent } = await onTrain({ request: { squash: false, squash_on_merge: false } });
+    expect(await forge.putIn(change, head, "merge")).toEqual({ queued: true });
+    expect(sent).toEqual([
+      { method: "POST", path: train, body: { sha: head, squash: false, auto_merge: false } },
+    ]);
+  });
+
+  it.each([
+    ["idle", true],
+    ["fresh", true],
+    ["stale", true],
+    ["merging", true],
+    ["merged", false],
+    ["skip_merged", false],
+  ])("reads a train car that is %s as held: %s", async (status, held) => {
+    const { forge } = await onTrain({ car: () => Response.json(car(status)) });
+    expect(await forge.inHostQueue(4)).toBe(held);
+  });
+
+  it("reads no car as dropped, and a refused read as that only without trains", async () => {
+    const dropped = await onTrain({ car: () => new Response(null, { status: 404 }) });
+    expect(await dropped.forge.inHostQueue(4)).toBe(false);
+    const refused = await onTrain({ car: () => new Response(null, { status: 403 }) });
+    await expect(refused.forge.inHostQueue(4)).rejects.toMatchObject({ failure: "permission" });
+    refused.settings.trains = false;
+    expect(await refused.forge.inHostQueue(4)).toBe(false);
+  });
+
+  it("reads a car in a status GitLab does not document as no answer", async () => {
+    const { forge } = await onTrain({ car: () => Response.json(car("mystery")) });
+    await expect(forge.inHostQueue(4)).rejects.toMatchObject({ failure: "transient" });
+  });
+});

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "gitlab-merge-train-calls",
+      "reason": "The GitLab forge can add a merge request to a merge train and read whether the train holds it, but no orchestrator path calls it yet; nothing a person sees changes."
+    }
+  ]
+}

@@ -1202,7 +1202,7 @@ export class Batches {
         this.stories.wrote(repo, open, opened.uncarried);
     }
     if (!forge.pull) return record;
-    const pull = await forge.pull(open.number as number);
+    const pull = await forge.pull(open.number as number, { direct: true });
     if (
       !this.atBatchAddress(repo, open) ||
       pull.number !== open.number ||
@@ -1281,7 +1281,7 @@ export class Batches {
       // The host's own merge queue took this version: it is read there, never sent again.
       if (await forge.inHostQueue(open.number as number)) return record;
       // The host may have merged or closed it between the two reads.
-      const after = await forge.pull(open.number as number);
+      const after = await forge.pull(open.number as number, { direct: true });
       if (after.merged)
         return after.number === open.number && (!after.branch || after.branch === open.branch)
           ? this.merges.finish(repo, record, forge, after.mergedSha, after.headSha)

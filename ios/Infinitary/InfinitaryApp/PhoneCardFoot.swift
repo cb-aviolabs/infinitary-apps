@@ -131,7 +131,7 @@ extension PhoneCardPane {
     /// waits must not move what the captain reads, and a question on the thread's back must not move the face behind it.
     /// The card losing room is the one other change that brings it back (PhoneQuestionHold).
     func showsWhole(back: Bool) -> PhoneLaidOut {
-        PhoneLaidOut { if !back { questionMoves += 1 } }
+        PhoneLaidOut { if !back { questionLaidOut += 1 } }
     }
 
     @ViewBuilder func ordinaryChoices(back: Bool) -> some View {

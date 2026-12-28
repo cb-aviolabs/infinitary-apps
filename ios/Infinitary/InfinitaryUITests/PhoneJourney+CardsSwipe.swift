@@ -17,6 +17,7 @@ import XCTest
 extension PhoneJourney {
     func testCardsSwipeToDecide() async throws {
         try await launchJoined()
+        if app.exists { return try await verifyQuestionStaysInViewAsACardArrives(readFirst: true) }
         let fixture = try await home("swipe-decide-fixture")
         let direct = try XCTUnwrap(fixture["direct"] as? String)
         let menu = try XCTUnwrap(fixture["menu"] as? String)

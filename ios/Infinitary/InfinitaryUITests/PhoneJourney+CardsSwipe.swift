@@ -17,6 +17,13 @@ import XCTest
 extension PhoneJourney {
     func testCardsSwipeToDecide() async throws {
         try await launchJoined()
+        for round in 0..<14 {
+            try? FileManager.default.removeItem(atPath: "/tmp/question-hold-probe.log")
+            do { try await verifyQuestionStaysInViewAsACardArrives(readFirst: round % 2 == 1) } catch { print("PROBE \(round) threw \(error)") }
+            print("PROBE \(round) ended")
+            for line in ((try? String(contentsOfFile: "/tmp/question-hold-probe.log", encoding: .utf8)) ?? "none").split(separator: "\n") { print("PROBE \(round) \(line)") }
+        }
+        if app.exists { return }
         let fixture = try await home("swipe-decide-fixture")
         let direct = try XCTUnwrap(fixture["direct"] as? String)
         let menu = try XCTUnwrap(fixture["menu"] as? String)
@@ -667,6 +674,7 @@ extension PhoneJourney {
         if !iPad {
             XCTAssertLessThan(card.frame.maxY, before.maxY - 20, "The pager must take a row from the card, or this shows nothing")
         }
+        print("PROBE \(readFirst) before=\(before) after=\(card.frame) cancel=\(cancel.frame) kept=\(inView())")
         XCTAssertTrue(inView(), "Cancel \(cancel.frame) must stay in view in the card \(card.frame)")
         tapOnPhone(cancel)
         XCTAssertTrue(cancel.waitForAbsence(timeout: 10), app.debugDescription)

@@ -14,6 +14,13 @@ extension ScrollGeometry {
     }
 }
 
+func holdProbe(_ line: String) {
+    let text = String(format: "%.3f ", CACurrentMediaTime()) + line + "\n"
+    let path = "/tmp/question-hold-probe.log"
+    if let file = FileHandle(forWritingAtPath: path) { file.seekToEndOfFile(); file.write(Data(text.utf8)); try? file.close() }
+    else { try? text.write(toFile: path, atomically: false, encoding: .utf8) }
+}
+
 /// A pane's own hold on its open question, kept out of what draws it.
 @MainActor final class PhoneQuestionPlace {
     var hold = PhoneQuestionHold()
@@ -535,6 +542,9 @@ struct PhoneCardPane: View {
             reading, slack: PhoneTheme.space3,
             moves: messageContext.readerScrolls || messageContext.keyboardUp || replyFocus != nil || noteFocus,
             settles: tucked && messageContext.chromeEndRoom && !messageContext.chromeHidden)
+        if shown, discardOffer != nil {
+            holdProbe("read off=\(reading.offset) room=\(reading.room) content=\(reading.content) gap=\(reading.content - reading.room - reading.offset) follows=\(follows) moves=\(messageContext.readerScrolls) hidden=\(messageContext.chromeHidden) end=\(messageContext.chromeEndRoom) tucked=\(tucked)")
+        }
         if follows, shown, !showsBack, discardOffer != nil || carefulOffer != nil { questionMoves += 1 }
     }
 
@@ -700,7 +710,7 @@ struct PhoneCardPane: View {
                     keepQuestion()
                 }
                 .onChange(of: messageContext.chromeEndRoom) { keepQuestion() }
-                .onChange(of: questionMoves) { if !pinsFrame { scroller.scrollTo(Self.contentEnd, anchor: .bottom) } }
+                .onChange(of: questionMoves) { holdProbe("scrollTo"); if !pinsFrame { scroller.scrollTo(Self.contentEnd, anchor: .bottom) } }
                 .onChange(of: replyGrew) {
                     if !pinsFrame { scroller.scrollTo(restsWithChoices ? Self.contentEnd : Self.replyRest, anchor: .bottom) }
                 }

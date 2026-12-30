@@ -381,6 +381,11 @@ export type MergeAnswer = {
   from?: string;
   queued?: true;
   /**
+   * With `queued`: the host's merge queue already held the version, so nothing was sent and
+   * the app never handed it over. Its later merge is an outside one.
+   */
+  held?: true;
+  /**
    * The full source version the host says it merged. A fallback reading or
    * a merge that takes no version can name a different one from the request;
    * batch completion must not credit the requested version in its place.
@@ -797,9 +802,10 @@ export interface Forge {
      * once as the merge request leaves, after every read before it; a throw
      * stops the request with nothing sent. Other hosts never run it, so
      * their caller runs its check before the call. A train add, which is
-     * also a merge, runs it too.
+     * also a merge, runs it too. A look at a version the train already held
+     * runs it with `observing`: nothing leaves, so it records no send.
      */
-    beforeSend?: () => void,
+    beforeSend?: (observing?: true) => void,
     /**
      * Take the change onto the project's merge train instead of merging it
      * (`mergesOnTrain`). Only a merge card's click asks for it; a batch never
@@ -810,7 +816,8 @@ export interface Forge {
   /**
    * Whether a merge of this version goes through the project's merge train now,
    * read from where it lives: the train must be on and take that version (GitLab's
-   * takes only a head with a pipeline). Absent on a host with none.
+   * takes only a head with a pipeline), or already hold the request, which a direct merge
+   * would take past the train. Absent on a host with none.
    */
   mergesOnTrain?(version: { number: number; headSha: string }): Promise<boolean>;
   /**

@@ -954,6 +954,39 @@ describe("a merge under the captain's kept approval (FI3-304)", () => {
     expect(forge.calls.filter((call) => call.startsWith("putIn"))).toHaveLength(1);
   });
 
+  // Intent: INA-3's review: a version the train already held was never handed over by the app, so
+  // the last check before the queued answer records no send and the answer keeps no handoff; its
+  // later merge stays an outside one.
+  it("waits on a version the train already held without recording a send or a handoff", async () => {
+    class HeldForge extends TrainBranchForge {
+      override async putIn(
+        change: Parameters<FakeForge["putIn"]>[0],
+        headSha: string,
+        _way?: Parameters<FakeForge["putIn"]>[2],
+        beforeSend?: (observing?: true) => void,
+      ) {
+        beforeSend?.(true);
+        this.calls.push(`putIn ${change.branch} ${headSha} held`);
+        return { queued: true as const, held: true as const };
+      }
+    }
+    const { service, forge, guard } = await pinned(new HeldForge());
+    const looks: unknown[] = [];
+    const outcome = await service.merges.merge(
+      "ab12cd34",
+      guard({
+        beforeDispatch: (head, mark) => {
+          looks.push({ head, mark });
+          return undefined;
+        },
+      }),
+    );
+    expect(outcome).toMatchObject({ ok: false, stop: "host-queue", held: true });
+    expect(outcome.queued).toBeUndefined();
+    expect(looks).toEqual([{ head: "feedbeef", mark: true }]);
+    expect(forge.calls.at(-1)).toBe("putIn fm/task-ab12cd34 feedbeef held");
+  });
+
   // Approval covers one version: a car for a request that was pushed to since says nothing about it.
   it("does not let a train car hold a wait for a request that moved past the approved version", async () => {
     const { service, forge, guard } = await pinned(new TrainBranchForge());

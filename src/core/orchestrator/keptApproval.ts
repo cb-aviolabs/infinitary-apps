@@ -59,6 +59,25 @@ export type MergeApproval = {
 };
 
 /** What a stopped merge means for a kept approval: the wait it now stands on. */
+/**
+ * What the approval keeps of the host's merge queue: the app's own handoff of this version, or its
+ * removal. A version the queue already held was never handed over, so a held answer keeps what
+ * stood, and the queue's later merge of it stays an outside one.
+ */
+export function queueHandoff(
+  kept: MergeAuthorization["handed"],
+  wait: MergeWait,
+  head: string,
+  held: boolean,
+  now: number,
+): MergeAuthorization["handed"] {
+  if (wait === "host-queue")
+    return held || (kept?.head === head && kept.removed === undefined) ? kept : { head, at: now };
+  if (wait === "host-removed" && kept?.head === head)
+    return { ...kept, removed: kept.removed ?? now };
+  return kept;
+}
+
 function waitOf(result: SettleOutcome, undecided: boolean): MergeWait {
   switch (result.stop) {
     case "conflict":
@@ -1204,14 +1223,7 @@ export class KeptApproval {
     const retryAt = retryAfter(wait, retries, now);
     // The host's own merge queue took this version, or was read to have
     // removed it: kept apart from the wait, which any later stop replaces.
-    const handed =
-      wait === "host-queue"
-        ? current.handed?.head === head && current.handed.removed === undefined
-          ? current.handed
-          : { head, at: now }
-        : wait === "host-removed" && current.handed?.head === head
-          ? { ...current.handed, removed: current.handed.removed ?? now }
-          : current.handed;
+    const handed = queueHandoff(current.handed, wait, head, result.held === true, now);
     this.host.tasks.delivery.recordPermissionRecords(taskId, {
       mergeAuthorization: {
         ...current,

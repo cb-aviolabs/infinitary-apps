@@ -641,7 +641,7 @@ export class GitLabForge implements Forge {
     change: ForgeChange,
     headSha: string,
     way: MergeWay | undefined,
-    beforeSend?: () => void,
+    beforeSend?: (observing?: true) => void,
     onTrain?: true,
   ): Promise<MergeAnswer> {
     this.requireMaintainer();
@@ -735,14 +735,15 @@ export class GitLabForge implements Forge {
     iid: number,
     headSha: string,
     squash: boolean,
-    beforeSend: (() => void) | undefined,
+    beforeSend: ((observing?: true) => void) | undefined,
   ): Promise<MergeAnswer> {
     // GitLab answers 409 to an add the train already holds, which would read as a refusal. A car
     // names no head, so the head is read after it: a held car then still at the checked head is
     // that head's own. An unreadable car throws here, before anything is sent.
     if ((await this.inMergeTrain(iid)) && (await this.mergeRequest(iid)).sha === headSha) {
-      beforeSend?.();
-      return { queued: true };
+      // The last check runs as a look only: the app sent nothing, so none of it counts as a send.
+      beforeSend?.(true);
+      return { queued: true, held: true };
     }
     // GitLab's train add applies only a true `squash`: a request set to squash keeps squashing.
     if (!squash && (await this.squashesOnMerge(iid)))

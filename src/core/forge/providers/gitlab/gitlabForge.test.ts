@@ -1406,8 +1406,8 @@ describe("a merge on a GitLab project with merge trains", () => {
     expect(sent).toHaveLength(1);
   });
 
-  // A car names no head, so a held car shows the approved version was the one added only while the
-  // request is still at that head.
+  // A car names no head, so a held car counts as the approved version's only while the request is
+  // still at that head; otherwise the add is sent and its answer stands.
   it.each([
     ["never answered", lost],
     ["only scheduled it", () => new Response(null, { status: 202 })],
@@ -1464,10 +1464,13 @@ describe("a merge on a GitLab project with merge trains", () => {
           commits: parentOnly,
         });
         expect(await held.forge.mergesOnTrain({ number: 4, headSha: head })).toBe(true);
-        expect(await held.forge.putIn(change, head, "squash", undefined, true)).toEqual({
-          queued: true,
-        });
+        const looks: unknown[] = [];
+        expect(
+          await held.forge.putIn(change, head, "squash", (...look) => looks.push(look), true),
+        ).toEqual({ queued: true, held: true });
         expect(held.sent).toEqual([]);
+        // A look, never a send: the caller records no dispatch and no handoff for it.
+        expect(looks).toEqual([[true]]);
       },
     );
 

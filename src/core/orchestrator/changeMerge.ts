@@ -173,11 +173,12 @@ export class MergeWithdrawn extends ForgeError {
 export function atDispatch(
   forge: Forge,
   guard: Pick<MergeGuard, "held" | "unresolved"> | undefined,
-  check: () => LastLookRefusal | undefined,
+  check: (observing?: true) => LastLookRefusal | undefined,
   onSent: () => void,
   onTrain = false,
-): (() => void) | undefined {
-  const run = () => {
+): ((observing?: true) => void) | undefined {
+  // `observing`: the host already held the version and nothing leaves, so the look is not a send.
+  const run = (observing?: true) => {
     if (!guard && forge.mergeNamesNoVersion)
       // i18n-exempt: served to the first mate in the merge answer, stays English
       throw new MergeWithdrawn(
@@ -187,9 +188,9 @@ export function atDispatch(
     if (earlier) throw new MergeWithdrawn(earlier, "outcome");
     const hold = guard?.held?.();
     if (hold) throw new MergeWithdrawn(hold, "guidance");
-    const why = check();
+    const why = check(observing);
     if (why) throw new MergeWithdrawn(why);
-    onSent();
+    if (!observing) onSent();
   };
   if (forge.mergeNamesNoVersion || onTrain) return run;
   run();
@@ -626,17 +627,17 @@ export class ChangeMerge {
           atDispatch(
             forge,
             guard,
-            () =>
+            (observing) =>
               draftHold() ??
-              guard?.beforeDispatch(change.headSha) ??
-              boundary?.beforeDispatch(change.headSha),
+              guard?.beforeDispatch(change.headSha, observing) ??
+              boundary?.beforeDispatch(change.headSha, observing),
             sent,
             onTrain,
           ),
         markUnbound: guard?.markUnbound,
         markUnconfirmed: guard?.markUnconfirmed,
       });
-      if (send.kind === "queued") return hostQueued(forge, change);
+      if (send.kind === "queued") return hostQueued(forge, change, send.held === true);
       if (send.kind === "merged") {
         const receipt = send.answer;
         // A host whose merge names no version says which one it merged: a

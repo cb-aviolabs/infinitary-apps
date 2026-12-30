@@ -11,12 +11,12 @@ import {
 
 export type MergeSend =
   | { kind: "merged"; answer: MergeAnswer }
-  | { kind: "queued" }
+  | { kind: "queued"; held?: true }
   | { kind: "unconfirmed"; message: string; mergeTask?: string; unbound: boolean }
   | { kind: "refused"; cause: unknown; sent: boolean };
 
 type Dispatch = {
-  prepare: (sent: () => void, onTrain: boolean) => (() => void) | undefined;
+  prepare: (sent: () => void, onTrain: boolean) => ((observing?: true) => void) | undefined;
   markUnbound?: () => void;
   markUnconfirmed?: () => void;
 };
@@ -73,5 +73,7 @@ export async function sendMerge(
       unbound: false,
     };
   }
-  return answer?.queued ? { kind: "queued" } : { kind: "merged", answer: answer ?? {} };
+  return answer?.queued
+    ? { kind: "queued", ...(answer.held ? { held: true as const } : {}) }
+    : { kind: "merged", answer: answer ?? {} };
 }

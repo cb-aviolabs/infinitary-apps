@@ -16,7 +16,7 @@ This is the one home of what the seam is in the code.
 | `holdsCommit(sha)` | whether the Git database holds that exact full commit id (`git/commits`), since the commit reads `checks` uses resolve a longer id by its first 40 characters; a 404 counts only once the repository reads | whether `repository/commits` answers that exact full id, once the project reads | whether the commit read answers that exact full id, once the repository reads | absent | absent |
 | `branchesAt(sha)` | the branches whose head is that version (`branches-where-head`), where a pushed or dispatched run can still start | the branches `repository/commits/:sha/refs` says hold it whose own head it is; a full page is unknown | absent | absent | absent |
 | `pull(number)` | the pull request by its number, open or not, merged or not, with its readiness (`mergeable_state`: clean, conflict, behind, blocked by the branch's rules, computing, draft) and, when not clean or when its approvals are asked for, its review (GraphQL `reviewDecision`, `reviewRequests` and the latest reviews) | the merge request by its number, with its readiness from `detailed_merge_status` and, when not clean or when its approvals are asked for, its review (that status with the reviewers and approvals) | the pull request by its number, with its readiness from Bitbucket's mergeability checks and, when blocked or when its approvals are asked for, its review (the participants); on Data Center, the reviewers behind a veto | absent | absent |
-| `putIn(change, headSha, way)` | merge the way the project allows, read just before (`way`), only at the checked head, taken only when GitHub answers `merged` | merge with or without squash as the project allows, read just before (`way`), only at the checked head (`sha`), taken only when GitLab reads it merged; on a project with merge trains, a merge card's click adds the checked head to the train instead when GitLab reads a pipeline for that head or the train already holds the request, and the answer is queued | merge by a strategy the destination branch allows, read just before (`way`): a squash, a rebase merge or a merge commit, after reading the branch still at the checked head, since the merge takes no version; the answer names the version merged, and a branch with Bitbucket's merge queue answers queued | fast-forward the branch work goes into onto the checked head and send it up, never forced | not through the seam: the local land (`WorkspaceService.landTaskWork`) through the local-only posture |
+| `putIn(change, headSha, way)` | merge the way the project allows, read just before (`way`), only at the checked head, taken only when GitHub answers `merged` | merge with or without squash as the project allows, read just before (`way`), only at the checked head (`sha`), taken only when GitLab reads it merged; on a project with merge trains, a merge card's click adds the checked head to the train instead when GitLab reads a pipeline for that head, and the answer is queued; a request the train already holds is answered queued and held, with nothing sent | merge by a strategy the destination branch allows, read just before (`way`): a squash, a rebase merge or a merge commit, after reading the branch still at the checked head, since the merge takes no version; the answer names the version merged, and a branch with Bitbucket's merge queue answers queued | fast-forward the branch work goes into onto the checked head and send it up, never forced | not through the seam: the local land (`WorkspaceService.landTaskWork`) through the local-only posture |
 | `close(change)` | close without merging | close without merging | decline it | take the sent-up branch back | nothing to close |
 | `openChange` | open a pull request onto the branch work goes into, unless the call names another base | open a merge request onto that branch, unless the call names another base | open a pull request onto that branch, unless the call names another base | send the branch up | refused as `unsupported` |
 | `label(change)` / `url(change)` | `#N` and its page | `!N` and its page | `#N` and its page | the branch, no page | the branch, no page |
@@ -961,7 +961,9 @@ A GitLab project's direct-pr task delivers the way a GitHub one does: the crewma
 - **Its merge** (`putIn`) asks `PUT /merge_requests/<N>/merge` with `sha` (GitLab refuses 409 when the merge request moved on),
   `squash: true` and the squash commit message `<title>`,
   a blank line and the description.
-  A merge card's click on a project with merge trains asks for the train instead when GitLab reads a pipeline for the checked head ("The host's merge queue"), never a batch's merge.
+  A merge card's click on a project with merge trains asks for the train instead when GitLab reads a pipeline for the checked head,
+  or the train already holds the request ("The host's merge queue"),
+  never a batch's merge.
   A saved story ("Saved change stories" below) supplies its author’s chosen subject and body instead of the request title and description.
   A 200 is not a merge on its own: an answer that does not read merged is read back once; a merge request GitLab has locked while it merges is a transient answer the merge path reads back again, and anything else but merged is refused with GitLab's `merge_error`.
   A locked merge request reads open and computing, never closed.
@@ -2599,11 +2601,12 @@ one made when trains came on after the card,
 and the card of a request with no saved story all send the train (`changeMerge.test.ts` follows the approval through the add and the wait;
 `mergeCardSteps.train.test.ts` and `crewmateCards.test.ts` hold the line itself).
 GitLab applies only a true `squash` on that call, so a request that still squashes is not added under a merge way that does not.
-A request the train already holds,
-still at the checked head,
-is answered queued with nothing sent (the car is read before the head,
-and the approval's last check runs first),
-since GitLab takes a direct merge of a queued request where trains are not enforced,
+A request the train already holds, still at the checked head, is answered queued and held with nothing sent:
+the app only observed the car,
+so the approval's last check runs as a look that records no dispatch,
+and the approval keeps no handoff of it,
+which leaves the train's later merge of it an outside one that waits for Apply (the car is read before the head).
+GitLab takes a direct merge of a queued request where trains are not enforced,
 past the train and restarting the cars behind it,
 and answers 409 to a second add.
 A request the train dropped goes on the train again: its newest pipeline stays on its own train ref, which never leads to a direct merge.

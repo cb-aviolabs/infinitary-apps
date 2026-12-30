@@ -1074,11 +1074,17 @@ export class MergeReviews {
       const way = await wayToSend(forge, change);
       send = await sendMerge(forge, change, candidate.headSha, way, {
         prepare: (sent, onTrain) =>
-          atDispatch(forge, guard, () => guard?.beforeDispatch(candidate.headSha), sent, onTrain),
+          atDispatch(
+            forge,
+            guard,
+            (observing) => guard?.beforeDispatch(candidate.headSha, observing),
+            sent,
+            onTrain,
+          ),
         markUnbound: guard?.markUnbound,
         markUnconfirmed: guard?.markUnconfirmed,
       });
-      if (send.kind === "queued") return hostQueued(forge, change);
+      if (send.kind === "queued") return hostQueued(forge, change, send.held === true);
       if (send.kind === "merged")
         return merged(send.answer.sha, send.answer.mergedHead, send.answer.from);
     } catch (caught) {

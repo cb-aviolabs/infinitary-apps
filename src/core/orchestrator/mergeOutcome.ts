@@ -82,6 +82,8 @@ export type PrOutcome = {
    * task (`TaskDelivery.handedToQueue`).
    */
   queued?: { number: number; head: string };
+  /** Beside `stop: "host-queue"`: the host's queue already held the version, which the app did not hand over. */
+  held?: true;
 };
 
 /**

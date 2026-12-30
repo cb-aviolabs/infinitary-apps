@@ -737,6 +737,13 @@ export class GitLabForge implements Forge {
     squash: boolean,
     beforeSend: (() => void) | undefined,
   ): Promise<MergeAnswer> {
+    // GitLab answers 409 to an add the train already holds, which would read as a refusal. A car
+    // names no head, so the head is read after it: a held car then still at the checked head is
+    // that head's own. An unreadable car throws here, before anything is sent.
+    if ((await this.inMergeTrain(iid)) && (await this.mergeRequest(iid)).sha === headSha) {
+      beforeSend?.();
+      return { queued: true };
+    }
     // GitLab's train add applies only a true `squash`: a request set to squash keeps squashing.
     if (!squash && (await this.squashesOnMerge(iid)))
       throw new ForgeError(
@@ -824,6 +831,9 @@ export class GitLabForge implements Forge {
 
   async mergesOnTrain(version: { number: number; headSha: string }): Promise<boolean> {
     if (!(await this.trainsEnabled())) return false;
+    // A request the train already holds belongs to it whatever its pipeline says: where trains are
+    // not enforced GitLab would take a direct merge of it, past the train, and restart the cars behind.
+    if (await this.inMergeTrain(version.number)) return true;
     // GitLab's train takes only a head with a pipeline and answers 400 otherwise, while a project
     // whose trains are on but not enforced still merges that request directly.
     const request = await this.mergeRequest(version.number);
@@ -848,6 +858,9 @@ export class GitLabForge implements Forge {
       );
     const ref = MERGE_REQUEST_REF.exec(pipeline.ref);
     if (!ref || Number(ref[1]) !== version.number || ref[2] === "head") return false;
+    // The train tests a commit it rebased itself, so that commit need not name the head; a pipeline
+    // on the request's own train ref is the train's whatever its parents are.
+    if (ref[2] === "train") return true;
     // A merged-results commit that cannot be read is unknown, never another head's pipeline.
     let commit: { parent_ids?: unknown } | null;
     try {

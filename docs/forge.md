@@ -2564,7 +2564,12 @@ A GitHub that does not know the call gets the direct merge instead (`putInDirect
 A GitHub Enterprise Server without the asynchronous merge is such a GitHub; that fallback is held by scripted answers alone, since no such server was at hand to try it on.
 A plain Git host merges as before.
 A GitLab project with merge trains on (`merge_trains_enabled`) takes a merge card's click onto its train instead when the train already holds the request or the version's head has a pipeline (`mergesOnTrain`,
-which reads the request's car first, then its `head_pipeline`: for that head, on this request's own merged-result ref with a commit that has the head as a parent, or on its own train ref, whose rebased commit need not name the head),
+which reads the request's car first,
+then its `head_pipeline`:
+for that head,
+on this request's own merged-result ref with a commit that has the head as a parent,
+or on its own train ref,
+whose rebased commit need not name the head),
 since the train answers 400 for a head with none while a project whose trains are on but not enforced still merges it directly,
 so a version GitLab reads no pipeline for (an explicit null) merges directly, only where the project's rules allow it (a project that enforces its train refuses it), and sends its commit words;
 an answer that leaves the pipeline out, or whose merged-results commit cannot be read or lists no parents, is unknown and holds the click, with neither path taken:
@@ -2594,7 +2599,13 @@ one made when trains came on after the card,
 and the card of a request with no saved story all send the train (`changeMerge.test.ts` follows the approval through the add and the wait;
 `mergeCardSteps.train.test.ts` and `crewmateCards.test.ts` hold the line itself).
 GitLab applies only a true `squash` on that call, so a request that still squashes is not added under a merge way that does not.
-A request the train already holds, still at the checked head, is answered queued with nothing sent (the car is read before the head, and the approval's last check runs first), since GitLab takes a direct merge of a queued request where trains are not enforced, past the train and restarting the cars behind it, and answers 409 to a second add.
+A request the train already holds,
+still at the checked head,
+is answered queued with nothing sent (the car is read before the head,
+and the approval's last check runs first),
+since GitLab takes a direct merge of a queued request where trains are not enforced,
+past the train and restarting the cars behind it,
+and answers 409 to a second add.
 A request the train dropped goes on the train again: its newest pipeline stays on its own train ref, which never leads to a direct merge.
 A car that cannot be read holds the click with nothing sent.
 A refusal stands: GitLab answers 409 both for a moved head and for a request the train already holds, and a train car names no head, so a car read after a refusal never turns it into an add.

@@ -1446,6 +1446,20 @@ describe("a merge on a GitLab project with merge trains", () => {
     expect(refused.sent).toHaveLength(1);
   });
 
+  // A car that shows up only after the add was refused is no evidence the add took: GitLab's 409
+  // answers a moved head and an add the train already holds alike.
+  it("keeps a 409 a refusal at the same head when a car appears only after the preflight", async () => {
+    let reads = 0;
+    const raced = await onTrain({
+      add: () => new Response(null, { status: 409 }),
+      car: () => (reads++ === 0 ? new Response(null, { status: 404 }) : Response.json(car("idle"))),
+    });
+    await expect(raced.forge.putIn(change, head, "squash", undefined, true)).rejects.toMatchObject({
+      outcome: "failed",
+    });
+    expect(raced.sent).toHaveLength(1);
+  });
+
   describe("a request the train already holds or dropped", () => {
     const rebased = "d".repeat(40);
     const trainRef = "refs/merge-requests/4/train";

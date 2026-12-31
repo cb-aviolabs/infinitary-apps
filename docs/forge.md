@@ -2604,12 +2604,16 @@ GitLab applies only a true `squash` on that call, so a request that still squash
 A request the train already holds, still at the checked head, is answered queued and held with nothing sent:
 the app only observed the car,
 so the approval's last check runs as a look that records no dispatch,
-and the approval keeps no handoff of it,
-which leaves the train's later merge of it an outside one that waits for Apply (the car is read before the head).
+and the approval keeps the entry as observed, never as handed over:
+later runs read its place and stop on its removal, as for a handoff, sending nothing unasked,
+but the train's later merge of it is an outside one that waits for Apply (the car is read before the head).
 GitLab takes a direct merge of a queued request where trains are not enforced,
 past the train and restarting the cars behind it,
 and answers 409 to a second add.
-A request the train dropped goes on the train again: its newest pipeline stays on its own train ref, which never leads to a direct merge.
+A request the train dropped goes on the train again,
+on its crewmate's answer or the captain's click like any removal:
+its newest pipeline stays on its own train ref,
+which never leads to a direct merge.
 A car that cannot be read holds the click with nothing sent.
 A refusal stands: GitLab answers 409 both for a moved head and for a request the train already holds, and a train car names no head, so a car read after a refusal never turns it into an add.
 Any other answer than 201, or none, leaves the outcome not known and nothing is sent again.

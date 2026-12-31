@@ -1334,7 +1334,8 @@ export class ChangeMerge {
       (await this.context.pullOf(forge, change.number)).headSha !== guard.head
     )
       return undefined;
-    if (await queue.call(forge, change.number)) return hostQueued(forge, change);
+    if (await queue.call(forge, change.number))
+      return hostQueued(forge, change, handed.observed === true);
     // The host may have merged it between the two reads.
     const pull = await this.context.pullOf(forge, change.number);
     if (pull.merged) return alreadyMerged(forge, pull, guard.head, guardedSend(guard));

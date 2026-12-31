@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { queueHandoff } from "./keptApproval";
 
 // Intent: INA-3's review of the GitLab train offer: a version the merge train already held was
-// never handed over by the app, so the approval keeps no handoff for it and its later merge is an
+// never handed over by the app, so the approval keeps it as observed and its later merge is an
 // outside one (docs/project-files.md, "Which text runs").
 describe("what a kept approval keeps of the host's merge queue", () => {
   const head = "a".repeat(40);
@@ -11,8 +11,12 @@ describe("what a kept approval keeps of the host's merge queue", () => {
     expect(queueHandoff(undefined, "host-queue", head, false, 500)).toEqual({ head, at: 500 });
   });
 
-  it("keeps no handoff for a version the queue already held", () => {
-    expect(queueHandoff(undefined, "host-queue", head, true, 500)).toBeUndefined();
+  it("keeps a version the queue already held as observed, not handed over", () => {
+    expect(queueHandoff(undefined, "host-queue", head, true, 500)).toEqual({
+      head,
+      at: 500,
+      observed: true,
+    });
   });
 
   it("leaves an earlier handoff of the same version as it stood, held or not", () => {

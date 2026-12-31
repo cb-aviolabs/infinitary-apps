@@ -20,7 +20,7 @@ export function hostQueued(forge: Forge, change: ForgeChange, held = false): PrO
   const place = forge.place ?? "the project's host";
   return {
     ok: false,
-    text: `Cannot merge yet - ${HOST_QUEUE_WAITING_WORDS}: ${place} took ${forge.label(change)} into the branch's merge queue at ${change.headSha}. It is queued, not merged: ${place} merges it once the queue's own checks pass, or removes it.`,
+    text: `Cannot merge yet - ${HOST_QUEUE_WAITING_WORDS}: ${place} ${held ? "held" : "took"} ${forge.label(change)} in the branch's merge queue at ${change.headSha}. It is queued, not merged: ${place} merges it once the queue's own checks pass, or removes it.`,
     ...reasonOf(HOST_QUEUE_WAITING),
     stop: "host-queue",
     ...(held
@@ -120,7 +120,10 @@ export function guardedSend(guard?: MergeGuard, sent?: string): MergeAttemptSour
   const handoff = guard?.handed?.();
   return {
     sent,
-    queue: guard && handoff ? { head: guard.head, removed: handoff.removed } : undefined,
+    queue:
+      guard && handoff && !handoff.observed
+        ? { head: guard.head, removed: handoff.removed }
+        : undefined,
   };
 }
 

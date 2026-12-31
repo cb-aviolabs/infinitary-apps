@@ -58,11 +58,10 @@ export type MergeApproval = {
   interactionId?: string;
 };
 
-/** What a stopped merge means for a kept approval: the wait it now stands on. */
 /**
- * What the approval keeps of the host's merge queue: the app's own handoff of this version, or its
- * removal. A version the queue already held was never handed over, so a held answer keeps what
- * stood, and the queue's later merge of it stays an outside one.
+ * What the approval keeps of the host's merge queue: the app's handoff of this version or its
+ * removal. A version the queue already held is kept as observed, never handed: the app follows its
+ * place and stops on its removal, but its later merge stays an outside one.
  */
 export function queueHandoff(
   kept: MergeAuthorization["handed"],
@@ -71,13 +70,16 @@ export function queueHandoff(
   held: boolean,
   now: number,
 ): MergeAuthorization["handed"] {
-  if (wait === "host-queue")
-    return held || (kept?.head === head && kept.removed === undefined) ? kept : { head, at: now };
+  if (wait === "host-queue") {
+    if (kept?.head === head && kept.removed === undefined) return kept;
+    return held ? { head, at: now, observed: true } : { head, at: now };
+  }
   if (wait === "host-removed" && kept?.head === head)
     return { ...kept, removed: kept.removed ?? now };
   return kept;
 }
 
+/** What a stopped merge means for a kept approval: the wait it now stands on. */
 function waitOf(result: SettleOutcome, undecided: boolean): MergeWait {
   switch (result.stop) {
     case "conflict":
@@ -1045,6 +1047,7 @@ export class KeptApproval {
         const handed = now?.id === authorization.id ? now.handed : undefined;
         if (handed?.head !== head) return undefined;
         return {
+          ...(handed.observed ? { observed: true as const } : {}),
           removed: handed.removed !== undefined,
           answered:
             handed.removed !== undefined &&

@@ -191,7 +191,7 @@ export type MergeGuard = {
    * crewmate's answer to that removal, which sends that version once more;
    * without one only the captain's own click does.
    */
-  handed?: () => { answered: boolean; removed: boolean } | undefined;
+  handed?: () => { answered: boolean; removed: boolean; observed?: true } | undefined;
   /**
    * A merge of this pull request sent earlier, from this task or another,
    * whose outcome was never read back: nothing is sent until it is, and the

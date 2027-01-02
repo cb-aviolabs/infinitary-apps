@@ -1319,8 +1319,8 @@ export class ChangeMerge {
    * anything is sent: still queued waits on; merged is the merge; out of
    * the queue and open, the host removed it, and it is sent again only on
    * its crewmate's answer to that removal or the captain's own click.
-   * Undefined when the host neither holds nor has merged it and it is not an observed
-   * removal awaiting an answer: nothing was handed over or observed, or it is to be sent again.
+   * Undefined when the approval tracks no entry for this version (nothing handed over or
+   * observed), when the request has moved past the approved head, or when it is to be sent again.
    */
   async handedOver(
     forge: Forge,

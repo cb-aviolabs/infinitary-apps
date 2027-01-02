@@ -91,38 +91,65 @@ describe("a kept approval whose merge train already held the request", () => {
   // Intent: the same refusal while the approval ends in flight (an interruption withdraws it after the
   // dispatch recorded its token): the token is settled wherever it now sits, a read-back does not take
   // it before GitLab's answer, and the merge another actor made is found, never credited.
-  it("settles the refused attempt of an approval that ended while the add was in flight", async () => {
-    const h = await approved({ kind: "gitlab" });
-    h.forge.readsMergeTrain();
-    h.forge.onTrain = true;
-    h.forge.refuse = new ForgeWriteError("failed", "refused", "GitLab answered 409 to the add");
-    const kept = () => h.tasks.get(h.taskId)?.delivery?.mergeAuthorization;
-    let tokenWhileInFlight: string | undefined;
-    h.forge.afterDispatch = async () => {
-      h.supervisor.settling.approvals.revokeMergeAuthorization(
-        h.taskId,
-        saidPart("recordNoteMergeWhyCaptainInterrupted"),
-      );
-      h.forge.merged = true;
-      await h.supervisor.settling.kept.reconcileUnsettledSends(Date.now());
-      tokenWhileInFlight = kept()?.attempt?.token;
-    };
-    h.supervisor.cardActions.act(h.card.id, "merge");
-    await vi.waitFor(() => expect(h.forge.sends).toBe(1));
-    await vi.waitFor(() => expect(kept()?.attempt, JSON.stringify(kept())).toBeUndefined());
-    // The read-back left the in-flight attempt to GitLab's answer, which then settled it.
-    expect(tokenWhileInFlight).toEqual(expect.any(String));
-    expect(kept()?.unsettled ?? []).toEqual([]);
-    h.crewmate.finishPrompt();
-    await tick();
-    expect(
-      counted(
-        h,
-        new ChangeStore(h.db).list().filter((one) => one.taskId === h.taskId),
-      ),
-    ).toEqual([]);
-    await h.supervisor.disposeAll();
-  });
+  it.each([
+    ["replaced by a second click", true],
+    ["withdrawn with none after it", false],
+  ])(
+    "settles the refused attempt of an approval that ended while the add was in flight, %s",
+    async (_name, replaced) => {
+      const h = await approved({ kind: "gitlab" });
+      h.forge.readsMergeTrain();
+      h.forge.onTrain = true;
+      h.forge.refuse = new ForgeWriteError("failed", "refused", "GitLab answered 409 to the add");
+      const kept = () => h.tasks.get(h.taskId)?.delivery?.mergeAuthorization;
+      let tokenWhileInFlight: string | undefined;
+      let replacement: string | undefined;
+      h.forge.afterDispatch = async () => {
+        h.supervisor.settling.approvals.revokeMergeAuthorization(
+          h.taskId,
+          saidPart("recordNoteMergeWhyCaptainInterrupted"),
+        );
+        // The captain's second click mints a replacement approval of the same request, which carries
+        // the unsettled token on (`carryUnsettled`); only then does the other actor's merge land.
+        if (replaced)
+          replacement = h.supervisor.settling.approvals.authorizeMerge(
+            h.taskId,
+            {
+              cardId: h.card.id,
+              ...(h.card.lifecycleId ? { lifecycleId: h.card.lifecycleId } : {}),
+              ...(h.card.offerId ? { offerId: h.card.offerId } : {}),
+              actionId: "merge",
+            },
+            false,
+          );
+        h.forge.merged = true;
+        await h.supervisor.settling.kept.reconcileUnsettledSends(Date.now());
+        tokenWhileInFlight = kept()?.attempt?.token;
+      };
+      h.supervisor.cardActions.act(h.card.id, "merge");
+      await vi.waitFor(() => expect(h.forge.sends).toBe(1));
+      await vi.waitFor(() => expect(kept()?.attempt, JSON.stringify(kept())).toBeUndefined());
+      // The read-back left the in-flight attempt to GitLab's answer, which then settled it.
+      if (replaced) expect(replacement).toBe("standing");
+      expect(tokenWhileInFlight).toEqual(expect.any(String));
+      expect(kept()?.unsettled ?? []).toEqual([]);
+      h.crewmate.finishPrompt();
+      await tick();
+      // The ordinary read of a merge the host made, once the settle released the token: the same-head
+      // merge is written as found (so a passing zero credit is no missing receipt) and is no approved one.
+      h.forge.refuse = undefined;
+      const changes = await merged(h);
+      if (replaced) {
+        expect(changes.map((one) => one.receipt)).toEqual([
+          expect.objectContaining({ outcome: "merged", sha: `squash-${APPROVED}` }),
+        ]);
+        expect(changes[0]?.receipt?.approved).not.toBe(true);
+      }
+      expect(counted(h, changes)).toEqual([]);
+      expect(h.forge.sends).toBe(1);
+      await h.supervisor.disposeAll();
+    },
+  );
 
   it("keeps a real add to the train as a handoff, whose later merge counts", async () => {
     const h = await clickMerge(false);

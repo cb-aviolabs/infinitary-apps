@@ -623,7 +623,15 @@ export class CrewmateCards {
     if (share)
       // Its files are read off the card's own turn, then the card comes back here with them drawn.
       return shareStrip(share).then((drawn) =>
-        this.addCrewmateCard(task, input, checkedHead, presentationChecked, drawn, branches, trained),
+        this.addCrewmateCard(
+          task,
+          input,
+          checkedHead,
+          presentationChecked,
+          drawn,
+          branches,
+          trained,
+        ),
       );
     // An explicit review has no saved story to carry the line (`completionPresentation`), so it
     // is read here, once, before the card is drawn.

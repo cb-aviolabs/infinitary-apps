@@ -2625,7 +2625,7 @@ and waits for Apply.
 A request that is open and off the train is an observed removal only when the approval already tracked that same approved version (a handoff or an observed entry at that head):
 it then waits for its crewmate's answer or the captain's click, never for Apply.
 With no tracked entry, or at a moved head, nothing reads it as a removal.
-An uncertain answer is not this refusal: it is read back as for any host, and only then can the request count as sent.
+An uncertain answer is not this refusal: the add is recorded as dispatched with its outcome unsettled, it is read back as for any host, and it is not sent again while its outcome is unknown.
 A batch's reads of its own pull request, including the one that finds it merged meanwhile, are direct reads (`ForgePullOptions.direct`) and look up no car.
 Any other answer than 201, or none, except the definite refusal above, leaves the outcome not known and nothing is sent again.
 After an add GitLab confirmed (a 201) or a request found held, the app reads the car by number (`inMergeTrain`,

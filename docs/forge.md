@@ -2617,13 +2617,14 @@ which never leads to a direct merge.
 A car that cannot be read holds the click with nothing sent.
 A refusal stands: GitLab answers 409 both for a moved head and for a request the train already holds, and a train car names no head, so a car read after a refusal never turns it into an add.
 A refusal of the add is definite,
-so it counts as not sent (`sendMerge`):
-a merge another actor made afterwards,
-or a request that left the train,
-is found,
+so it counts as not sent (`sendMerge`),
+and a refusal alone identifies neither a car nor a removal.
+A merge another actor made afterwards is found,
 never credited to the click in either the answer or a later read,
-and waits for Apply;
-an uncertain answer is read back as for any host.
+and waits for Apply.
+A request that is open and off the train is an observed removal:
+it waits for its crewmate's answer or the captain's click, never for Apply.
+An uncertain answer is read back as for any host.
 A batch's reads of its own pull request, including the one that finds it merged meanwhile, are direct reads (`ForgePullOptions.direct`) and look up no car.
 Any other answer than 201, or none, leaves the outcome not known and nothing is sent again.
 After an add GitLab confirmed (a 201) or a request found held, the app reads the car by number (`inMergeTrain`,

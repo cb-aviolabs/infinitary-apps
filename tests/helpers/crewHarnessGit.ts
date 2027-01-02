@@ -191,6 +191,8 @@ export class KeptForge implements Forge {
   hostQueue = false;
   inQueue = false;
   queueReads = 0;
+  /** Runs while a request that has left waits for the host's answer. */
+  afterDispatch: () => Promise<void> = async () => {};
   /** Runs while the merge reads what it reads before its request leaves. */
   beforeLeaving: () => Promise<void> = async () => {};
   /** The host's merge train takes a merge card's click (`Forge.mergesOnTrain`), as GitLab's does. */
@@ -215,6 +217,7 @@ export class KeptForge implements Forge {
     if (this.refuse && "beforeSend" in this.refuse && this.refuse.beforeSend) throw this.refuse;
     // A host whose merge names no version runs the caller's last check as the request leaves.
     if (this.mergeNamesNoVersion || this.onTrain) beforeSend?.();
+    await this.afterDispatch();
     this.sends += 1;
     if (this.refuse && "unconfirmed" in this.refuse) return this.refuse;
     if (this.refuse) throw this.refuse;

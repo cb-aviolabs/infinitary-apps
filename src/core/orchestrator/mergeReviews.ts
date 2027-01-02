@@ -1083,6 +1083,8 @@ export class MergeReviews {
           ),
         markUnbound: guard?.markUnbound,
         markUnconfirmed: guard?.markUnconfirmed,
+        markRefused: guard?.markRefused,
+        ended: guard?.sendEnded,
       });
       if (send.kind === "queued") return hostQueued(forge, change, send.held === true);
       if (send.kind === "merged")

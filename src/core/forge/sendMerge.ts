@@ -19,11 +19,27 @@ type Dispatch = {
   prepare: (sent: () => void, onTrain: boolean) => ((observing?: true) => void) | undefined;
   markUnbound?: () => void;
   markUnconfirmed?: () => void;
+  markRefused?: () => void;
+  ended?: () => void;
 };
 
 /** The versionless host runs prepare's hook after its last read. A failed
  * confirmation is not evidence that this hook never ran. */
 export async function sendMerge(
+  forge: Forge,
+  change: ForgeChange,
+  head: string,
+  way: MergeWay | undefined,
+  dispatch?: Dispatch,
+): Promise<MergeSend> {
+  try {
+    return await sendOnce(forge, change, head, way, dispatch);
+  } finally {
+    dispatch?.ended?.();
+  }
+}
+
+async function sendOnce(
   forge: Forge,
   change: ForgeChange,
   head: string,
@@ -64,10 +80,11 @@ export async function sendMerge(
         unbound,
       };
     }
-    // A train's definite refusal says nothing was added: a request that left the train or merged
-    // afterwards is another actor's, found later and waiting for Apply, never this send's.
+    // A train's definite refusal says nothing was added: a merge made afterwards is another
+    // actor's, found later, never this send's, whoever now holds its token.
     const refusedTrainAdd =
       onTrain && cause instanceof ForgeWriteError && cause.outcome === "failed";
+    if (refusedTrainAdd) dispatch?.markRefused?.();
     return { kind: "refused", cause, sent: sent && !refusedTrainAdd };
   }
   if (answer?.unconfirmed) {

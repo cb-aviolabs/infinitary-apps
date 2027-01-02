@@ -208,6 +208,13 @@ export type MergeGuard = {
    * same token, so no later open read of the pull request sends it again.
    */
   markUnconfirmed?: () => void;
+  /**
+   * The host refused the merge's train add for good, so that send took nothing: its attempt is
+   * settled by token wherever it now sits, and no later read credits a merge to it.
+   */
+  markRefused?: () => void;
+  /** The send that recorded the attempt has its answer (or threw): a read-back may take the attempt. */
+  sendEnded?: () => void;
   beforeDispatch: (head: string, mark?: boolean) => string | undefined;
 };
 

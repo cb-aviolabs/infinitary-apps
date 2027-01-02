@@ -1056,6 +1056,10 @@ export class KeptApproval {
       },
       markUnbound: () => this.markAttempt(taskId, sent, "unbound"),
       markUnconfirmed: () => this.markAttempt(taskId, sent, "unconfirmed"),
+      markRefused: () => this.settleAttempt(taskId, sent),
+      sendEnded: () => {
+        if (sent) this.inFlight.delete(sent);
+      },
       beforeDispatch: (dispatchHead, mark) => {
         const record = this.host.tasks.get(taskId);
         const now = standingAuthorization(record?.delivery);
@@ -1094,6 +1098,7 @@ export class KeptApproval {
         }
         if (mark) return undefined;
         sent = randomUUID();
+        this.inFlight.add(sent);
         this.host.tasks.delivery.recordPermissionRecords(taskId, {
           mergeAuthorization: {
             ...now,
@@ -1137,6 +1142,38 @@ export class KeptApproval {
     const marked = mark(top);
     if (changed)
       this.host.tasks.delivery.recordPermissionRecords(taskId, { mergeAuthorization: marked });
+  }
+
+  /** Attempts whose send has not answered yet: a read-back leaves them to that answer. */
+  private readonly inFlight = new Set<string>();
+
+  sendInFlight(token: string): boolean {
+    return this.inFlight.has(token);
+  }
+
+  /**
+   * Drop the attempt this token recorded wherever it now sits (on the approval, carried past it,
+   * or on a queued one), for a send GitLab refused for good: it took nothing, so no read of a
+   * merge found later credits it, and it is written even after its approval ended or was replaced.
+   */
+  private settleAttempt(taskId: string, token: string | undefined): void {
+    const top = this.host.tasks.get(taskId)?.delivery?.mergeAuthorization;
+    if (!token || !top) return;
+    let changed = false;
+    const drop = (value: MergeAuthorization): MergeAuthorization => {
+      const unsettled = value.unsettled?.filter((send) => send.attempt.token !== token);
+      const hit = value.attempt?.token === token || unsettled?.length !== value.unsettled?.length;
+      if (hit) changed = true;
+      return {
+        ...value,
+        ...(value.attempt?.token === token ? { attempt: undefined } : {}),
+        ...(value.unsettled ? { unsettled: unsettled?.length ? unsettled : undefined } : {}),
+        ...(value.queued ? { queued: value.queued.map(drop) } : {}),
+      };
+    };
+    const settled = drop(top);
+    if (changed)
+      this.host.tasks.delivery.recordPermissionRecords(taskId, { mergeAuthorization: settled });
   }
 
   /** The forge kind a managed project configured for a host's address. */

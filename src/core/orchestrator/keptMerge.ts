@@ -727,6 +727,8 @@ export class KeptMerge {
         ...(top.unsettled ?? []),
       ];
       for (const send of sends) {
+        // A send still waiting for its host's answer is that answer's to settle.
+        if (this.approvals.sendInFlight(send.attempt.token)) continue;
         const key = `${record.id}:${send.attempt.token}`;
         const due = this.unsettledReads.get(key);
         if (due?.retryAt !== undefined && due.retryAt > now) continue;

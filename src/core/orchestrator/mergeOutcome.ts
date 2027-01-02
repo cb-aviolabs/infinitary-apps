@@ -186,7 +186,8 @@ export type MergeGuard = {
   held?: () => string | undefined;
   /**
    * This version already went to the host's own merge queue under this
-   * approval: its place there is read before anything is sent. `removed`
+   * approval, or the queue already held it when the app read it (`observed`,
+   * never sent by the app): its place there is read before anything is sent. `removed`
    * says a read found the host took it out of the queue; `answered` is its
    * crewmate's answer to that removal, which sends that version once more;
    * without one only the captain's own click does.

@@ -463,7 +463,7 @@ export class BatchMerges {
   ): Promise<BatchRecord | undefined> {
     const open = record.open;
     if (open?.number === undefined || !forge.pull) return undefined;
-    const pull = await forge.pull(open.number);
+    const pull = await forge.pull(open.number, { direct: true });
     if (
       !pull.merged ||
       pull.number !== open.number ||

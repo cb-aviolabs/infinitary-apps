@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { atDispatch } from "../orchestrator/changeMerge";
-import { type Forge, type ForgeChange, ForgeError } from "./forge";
+import { type Forge, type ForgeChange, ForgeError, ForgeWriteError } from "./forge";
 import { sendMerge } from "./sendMerge";
 
 // Intent: a GitLab merge train is used only by a merge card's click, and that click's last
@@ -63,6 +63,31 @@ describe("sendMerge on a host with a merge train", () => {
     ).toMatchObject({ kind: "refused", sent: false });
     expect(forge.putIn).not.toHaveBeenCalled();
   });
+
+  // Intent: INA-3's review: a refusal GitLab gives a train add for good (409 for a request the train
+  // took meanwhile, 400, 403) says nothing was added, so the send counts as not sent and a merge
+  // found later is another actor's; a direct merge's refusal keeps the send it made.
+  it.each([
+    [true, "failed", false],
+    [true, "uncertain", true],
+    [false, "failed", true],
+  ] as const)(
+    "reads a send's refusal (train %s, outcome %s) as sent: %s",
+    async (train, outcome, sent) => {
+      const forge = forgeOnTrain();
+      forge.mergesOnTrain.mockResolvedValue(train);
+      forge.putIn.mockImplementation(async (...args: unknown[]) => {
+        (args[3] as (() => void) | undefined)?.();
+        throw new ForgeWriteError(outcome, "refused", "GitLab answered 409");
+      });
+      const answer = await sendMerge(forge, change, change.headSha, "squash", {
+        prepare: (onSent) => () => onSent(),
+      });
+      expect(answer.kind === "refused" ? answer.sent : answer.kind).toBe(
+        outcome === "uncertain" ? "unconfirmed" : sent,
+      );
+    },
+  );
 
   it("merges a batch directly and never asks about or reads trains", async () => {
     const forge = forgeOnTrain();

@@ -6,6 +6,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fakeCrewTimersEachTest, tick } from "../../../tests/helpers/crewHarness";
 import { APPROVED, approved } from "../../../tests/helpers/crewHarnessGit";
+import { ForgeWriteError } from "../forge";
 import { captainMergeCommits } from "../projectFiles/captainMerges";
 import { ChangeStore } from "../storage/changeStore";
 
@@ -15,14 +16,17 @@ vi.mock("../utilityQos", async (importOriginal) =>
 
 fakeCrewTimersEachTest();
 
-// Intent: INA-3's review of the GitLab merge train offer: a request the train already held when the
-// app read it was never handed over by the app, so the approval follows its place but keeps no
-// handoff, its later merge stays an outside one that waits for Apply, and a removal is never sent
-// again unasked (docs/project-files.md, "Which text runs"; docs/forge.md, "The host's merge queue").
-// A real add to the train beside it keeps its handoff and counts.
+// Intent: INA-3's review of the GitLab merge train offer, on a GitLab-shaped stand-in (a merge train's
+// car read by `inMergeTrain`, no host queue): a request the train already held when the app read it
+// was never handed over by the app, so the approval follows its place but keeps no handoff, its later
+// merge is recorded as found and waits for Apply, and a removal is never sent again unasked
+// (docs/project-files.md, "Which text runs"; docs/forge.md, "The host's merge queue"). A train add
+// GitLab refuses for good, beside a merge another actor then made, is that actor's too. A real add to
+// the train beside them keeps its handoff and counts.
 describe("a kept approval whose merge train already held the request", () => {
   async function clickMerge(heldBeforeClick: boolean) {
-    const h = await approved();
+    const h = await approved({ kind: "gitlab" });
+    h.forge.readsMergeTrain();
     h.forge.hostQueue = true;
     h.forge.onTrain = true;
     h.forge.heldBeforeClick = heldBeforeClick;
@@ -36,21 +40,50 @@ describe("a kept approval whose merge train already held the request", () => {
     return h;
   }
 
-  async function counted(h: Awaited<ReturnType<typeof approved>>) {
+  type Harness = Awaited<ReturnType<typeof approved>>;
+
+  /** The merge the host made, read by the approval as a later kept run does; what it recorded. */
+  async function merged(h: Harness) {
     h.forge.queueMerges();
-    // The approval reads the train's merge itself, as a later kept run does.
     await h.supervisor.settling.kept.runMergeAuthorization(h.taskId);
     await vi.waitFor(() => expect(h.supervisor.settling.locks.holder(h.taskId)).toBeUndefined());
-    const record = h.tasks.get(h.taskId);
-    const changes = new ChangeStore(h.db).list().filter((one) => one.taskId === h.taskId);
-    return captainMergeCommits(changes, record?.repoId ?? "");
+    return new ChangeStore(h.db).list().filter((one) => one.taskId === h.taskId);
   }
+
+  const counted = (h: Harness, changes: Awaited<ReturnType<typeof merged>>) =>
+    captainMergeCommits(changes, h.tasks.get(h.taskId)?.repoId ?? "");
 
   it("keeps the entry as observed, sends nothing, and leaves its later merge to wait for Apply", async () => {
     const h = await clickMerge(true);
     expect(h.forge.sends).toBe(0);
     expect(h.authorization()?.handed).toMatchObject({ head: APPROVED, observed: true });
-    expect(await counted(h)).toEqual([]);
+    const changes = await merged(h);
+    // Found, not the app's: the receipt is written, and it is no approved merge.
+    expect(changes.map((one) => one.receipt)).toEqual([
+      expect.objectContaining({ outcome: "merged", sha: `squash-${APPROVED}` }),
+    ]);
+    expect(changes[0]?.receipt?.approved).not.toBe(true);
+    expect(counted(h, changes)).toEqual([]);
+    await h.supervisor.disposeAll();
+  });
+
+  it("keeps a train add GitLab refused for good from crediting a merge another actor made", async () => {
+    const h = await approved({ kind: "gitlab" });
+    h.forge.readsMergeTrain();
+    h.forge.onTrain = true;
+    // The car appeared between the last read and the add: GitLab refuses it for good.
+    h.forge.refuse = new ForgeWriteError("failed", "refused", "GitLab answered 409 to the add");
+    h.supervisor.cardActions.act(h.card.id, "merge");
+    await vi.waitFor(() => expect(h.forge.sends).toBe(1));
+    h.crewmate.finishPrompt();
+    await tick();
+    h.forge.refuse = undefined;
+    const changes = await merged(h);
+    expect(changes.map((one) => one.receipt)).toEqual([
+      expect.objectContaining({ outcome: "merged", sha: `squash-${APPROVED}` }),
+    ]);
+    expect(counted(h, changes)).toEqual([]);
+    expect(h.forge.sends).toBe(1);
     await h.supervisor.disposeAll();
   });
 
@@ -59,7 +92,7 @@ describe("a kept approval whose merge train already held the request", () => {
     expect(h.forge.sends).toBe(1);
     expect(h.authorization()?.handed?.head).toBe(APPROVED);
     expect(h.authorization()?.handed).not.toHaveProperty("observed");
-    expect(await counted(h)).toEqual([{ sha: `squash-${APPROVED}` }]);
+    expect(counted(h, await merged(h))).toEqual([{ sha: `squash-${APPROVED}` }]);
     await h.supervisor.disposeAll();
   });
 
@@ -68,6 +101,7 @@ describe("a kept approval whose merge train already held the request", () => {
     h.forge.inQueue = false;
     await h.supervisor.settling.kept.runMergeAuthorization(h.taskId);
     await vi.waitFor(() => expect(h.authorization()?.waiting?.on).toBe("host-removed"));
+    expect(h.forge.queueReads).toBeGreaterThan(0);
     expect(h.forge.sends).toBe(0);
     expect(h.authorization()?.handed).toMatchObject({ head: APPROVED, observed: true });
     await h.supervisor.disposeAll();

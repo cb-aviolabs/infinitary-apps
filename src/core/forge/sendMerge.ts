@@ -32,9 +32,10 @@ export async function sendMerge(
 ): Promise<MergeSend> {
   let sent = !dispatch;
   let answer: MergeAnswer | undefined;
+  let onTrain = false;
   try {
     // Only a merge card's click, which brings a dispatch, takes a train; a batch merges directly.
-    const onTrain =
+    onTrain =
       dispatch !== undefined &&
       change.number !== undefined &&
       (await forge.mergesOnTrain?.({ number: change.number, headSha: head })) === true;
@@ -63,7 +64,11 @@ export async function sendMerge(
         unbound,
       };
     }
-    return { kind: "refused", cause, sent };
+    // A train's definite refusal says nothing was added: a request that left the train or merged
+    // afterwards is another actor's, found later and waiting for Apply, never this send's.
+    const refusedTrainAdd =
+      onTrain && cause instanceof ForgeWriteError && cause.outcome === "failed";
+    return { kind: "refused", cause, sent: sent && !refusedTrainAdd };
   }
   if (answer?.unconfirmed) {
     dispatch?.markUnconfirmed?.();

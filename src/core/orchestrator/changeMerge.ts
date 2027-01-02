@@ -1312,8 +1312,8 @@ export class ChangeMerge {
   }
 
   /**
-   * A version the host's own merge queue took under this approval
-   * (docs/forge.md, "The host's merge queue"), read where it stands before
+   * A version the host's own merge queue took under this approval, or held when the
+   * app first read it (docs/forge.md, "The host's merge queue"), read where it stands before
    * anything is sent: still queued waits on; merged is the merge; out of
    * the queue and open, the host removed it, and it is sent again only on
    * its crewmate's answer to that removal or the captain's own click.

@@ -231,6 +231,14 @@ export class KeptForge implements Forge {
     this.queueReads += 1;
     return this.inQueue;
   }
+  /** The host reads its queue as GitLab does: a merge train's car (`Forge.inMergeTrain`), not a host queue. */
+  readsMergeTrain() {
+    Object.defineProperty(this, "inHostQueue", { value: undefined });
+  }
+  async inMergeTrain() {
+    this.queueReads += 1;
+    return this.inQueue;
+  }
   queueMerges() {
     this.inQueue = false;
     this.merged = true;

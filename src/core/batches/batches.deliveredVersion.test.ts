@@ -1,7 +1,8 @@
 import { mergeWait } from "@shared/batches";
 import { expect, it, vi } from "vitest";
 import { failed, passed, REPO, setup } from "../../../tests/helpers/batchesHarness";
-import { ForgeError } from "../forge";
+import { type Forge, ForgeError } from "../forge";
+import { BatchMerges, type MergeOwner } from "./merge";
 
 const deliveredHead = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
 const supersededNumber = 42;
@@ -79,6 +80,18 @@ it("reads every merge of a batch back as a direct merge, so a host reads no trai
   expect(home.host.merges).toHaveLength(1);
   expect(asked).toHaveBeenCalled();
   for (const [options] of asked.mock.calls) expect(options).toEqual({ direct: true });
+});
+
+// Intent: the offer's rule that batches leave the merge train alone, at the read a combine, a push
+// recovery and a withdrawal make to learn whether the host merged the open batch meanwhile: it is
+// a direct read, so a GitLab host looks up no train car for a batch's pull request.
+it("asks whether the host merged the open batch with a direct read", async () => {
+  const pull = vi.fn(async () => ({ merged: false, number: 7, branch: "inf/batch" }));
+  const forge = { pull } as unknown as Forge;
+  const record = { open: { number: 7, branch: "inf/batch" } };
+  const merges = new BatchMerges({} as MergeOwner);
+  await merges.mergedMeanwhile({} as never, record as never, forge);
+  expect(pull).toHaveBeenCalledExactlyOnceWith(7, { direct: true });
 });
 
 // Intent: INF-18540, whose defect began when one failed fetch at a merge left all 27 changes of

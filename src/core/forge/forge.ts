@@ -828,8 +828,10 @@ export interface Forge {
   inHostQueue?(number: number): Promise<boolean>;
   /**
    * Whether the project's merge train holds this change now, read by number
-   * only, since a car names no head. Read for a merge a merge card's click
-   * handed over, never for a batch, which merges directly.
+   * only, since a car names no head. Read only for a merge card's click, never for a
+   * batch, which merges directly: before the add, where a held request at the checked
+   * head is followed and never sent (the preflight, whose last check runs as a look),
+   * and afterwards for a version the app handed over or found held.
    */
   inMergeTrain?(number: number): Promise<boolean>;
   /**
